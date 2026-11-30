@@ -96,11 +96,22 @@ try {
 } catch {}
 process.env.PATH = [...places, process.env.PATH].join(':')
 
-// ターミナルと同じ PATH ももらう（.zshrc の設定もふくめて）
-for (const shellCmd of ['/bin/zsh -ilc "echo __PATH__$PATH"', '/bin/bash -lc "echo __PATH__$PATH"']) {
+// ターミナルと同じ PATH と設定（環境変数）ももらう（.zshrc の設定もふくめて）
+// Finder から開いたアプリは LANG などが足りず、AI によっては何も言わずに終わってしまうため
+for (const shellCmd of ['/bin/zsh -ilc "echo __ENV__; env"', '/bin/bash -lc "echo __ENV__; env"']) {
   try {
-    const shellPath = execSync(shellCmd, { timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString().split('__PATH__').pop().trim()
+    const lines = execSync(shellCmd, { timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString().split('__ENV__').pop().split('\n')
+    let shellPath = ''
+    for (const line of lines) {
+      const at = line.indexOf('=')
+      if (at < 1) continue
+      const key = line.slice(0, at)
+      const value = line.slice(at + 1)
+      if (key === 'PATH') shellPath = value
+      else if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || ['_', 'SHLVL', 'PWD', 'OLDPWD'].includes(key)) continue
+      else if (process.env[key] === undefined) process.env[key] = value   // アプリにないものだけ足す
+    }
     if (shellPath) {
       process.env.PATH = shellPath + ':' + process.env.PATH
       break
