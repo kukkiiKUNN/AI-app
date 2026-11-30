@@ -1,21 +1,24 @@
 import { Office, PEOPLE } from './office.js'
+import { makeProjectProgress, renderProjectProgress } from './project-progress.js'
 
 const $ = (id) => document.getElementById(id)
 const AGENTS = ['claude', 'codex', 'gemini']
+const ROLE_KEYS = { build: 'buildAgent', review: 'reviewAgent', visual: 'visualAgent' }
+const ROLE_LABELS = { build: '実装', review: 'コードレビュー', visual: '画面チェック' }
+const DEFAULT_ROLES = { build: 'claude', review: 'codex', visual: 'gemini' }
 const STATE_TEXT = { idle: '待機中', work: '作業中', wait: 'レビュー待ち', done: '完了', error: 'エラー' }
 const STEP_TEXT = {
   ask: '依頼を送っています',
-  build: 'Claudeが実装しています',
-  review: 'CodexとGeminiがレビューしています',
-  fix: 'Claudeが指摘を直しています',
-  finish: '完了。レビューも通ったよ',
+  finish: '依頼完了。レビューも通ったよ',
   limit: '修正の上限に達したよ',
   stopping: '停止しています…',
   stop: '停止したよ',
   error: 'エラーで止まったよ。エージェントのログを確認してね',
-  half: '完了。片方のレビューは失敗したよ',
+  half: '要確認。片方のレビューは失敗したよ',
+  interrupted: '前回は実行途中で中断したよ',
 }
 const ORDER = ['ask', 'build', 'review', 'fix', 'finish']
+const PHASES = ['ask', 'build', 'review', 'fix', 'single']
 const END_STEPS = ['finish', 'half', 'limit', 'error', 'stop', 'single-finish']
 const projects = new Map()
 const cards = {}
@@ -24,12 +27,56 @@ let active = null
 let endRun = null
 let office = null
 let officeTried = false
+let characterStyle = 'mini'
+let roles = DEFAULT_ROLES
+
+function readRoles(settings) {
+  const selected = Object.fromEntries(Object.entries(ROLE_KEYS).map(([role, key]) => [role, settings[key]]))
+  const names = Object.values(selected)
+  return names.every((name) => AGENTS.includes(name)) && new Set(names).size === AGENTS.length ? selected : DEFAULT_ROLES
+}
+
+function projectRoles(project) {
+  return project === active && project.runRoles ? project.runRoles : roles
+}
 
 function statusText(project) {
+  const team = projectRoles(project)
+  const builder = PEOPLE[team.build].name
+  if (project.step === 'build') return builder + 'が実装しています'
+  if (project.step === 'review') return PEOPLE[team.review].name + 'と' + PEOPLE[team.visual].name + 'がレビューしています'
+  if (project.step === 'fix') return builder + 'が指摘を直しています'
   const name = PEOPLE[project.agent]?.name
   if (project.step === 'single') return name + 'が個別の依頼に対応しています'
   if (project.step === 'single-finish') return name + 'への個別依頼が完了したよ'
   return STEP_TEXT[project.step] || '待機中'
+}
+
+function readProjectStatus(folder) {
+  try {
+    const saved = JSON.parse(localStorage.getItem('ai-team-project:' + folder))
+    if (!saved) return {}
+    const { step, phase, agent, round, complete } = saved
+    return {
+      step: END_STEPS.includes(step) || step === 'interrupted' ? step : step ? 'interrupted' : '',
+      phase: PHASES.includes(phase) ? phase : '',
+      agent: AGENTS.includes(agent) ? agent : null,
+      round: Number.isSafeInteger(round) && round > 0 ? round : 0,
+      complete: complete === true,
+    }
+  } catch {
+    return {}
+  }
+}
+
+function saveProjectStatus(project) {
+  const { step, phase, agent, round, complete } = project
+  try {
+    localStorage.setItem('ai-team-project:' + project.folder, JSON.stringify({ step, phase, agent, round, complete }))
+    return true
+  } catch {
+    return false
+  }
 }
 
 function addProject(folder) {
@@ -37,7 +84,8 @@ function addProject(folder) {
   entry.className = 'project-card'
   const project = {
     folder, name: folder.split('/').filter(Boolean).at(-1) || folder,
-    step: '', agent: null, selected: 'claude', request: '', teamDraft: '', page: '',
+    step: '', phase: '', agent: null, round: 0, complete: false, selected: 'claude', request: '', teamDraft: '', page: '',
+    ...readProjectStatus(folder),
     people: Object.fromEntries(AGENTS.map((who) => [who, { state: 'idle', doing: '', verdict: '', draft: '', messages: [] }])),
   }
 
@@ -49,13 +97,26 @@ function addProject(folder) {
     </div>
     <span class="project-state"></span>
     <p class="project-work"></p>
-    <button class="ghost project-open">プロジェクト詳細 <span aria-hidden="true">→</span></button>`
+    <div class="project-actions">
+      <button class="ghost project-open">プロジェクト詳細 <span aria-hidden="true">→</span></button>
+      <button class="project-complete"></button>
+    </div>`
+  makeProjectProgress(entry)
   entry.querySelector('h2').textContent = project.name
   entry.querySelector('.project-path').textContent = folder
   entry.querySelector('.project-path').title = folder
   const open = entry.querySelector('.project-open')
   open.setAttribute('aria-label', project.name + 'のプロジェクト詳細')
   open.onclick = () => openProject(project)
+  project.completeButton = entry.querySelector('.project-complete')
+  project.completeButton.onclick = () => {
+    if (project === active) return
+    project.complete = !project.complete
+    const saved = saveProjectStatus(project)
+    if (!saved) project.complete = !project.complete
+    $('menuMessage').textContent = saved ? '' : '完成状態を保存できなかったよ。'
+    renderSummary(project)
+  }
   project.entry = entry
   projects.set(folder, project)
   $('projectList').append(entry)
@@ -64,10 +125,21 @@ function addProject(folder) {
 }
 
 function renderSummary(project) {
-  project.entry.dataset.step = project.step
-  project.entry.classList.toggle('active-project', project === active)
-  project.entry.querySelector('.project-state').textContent = statusText(project)
-  project.entry.querySelector('.project-work').textContent = project.request || '依頼はまだありません'
+  const { entry, completeButton } = project
+  renderProjectProgress(entry, project, projectRoles(project), project === active)
+  const work = entry.querySelector('.project-work')
+  work.textContent = project.request
+  work.title = project.request
+  work.hidden = !project.request
+  completeButton.textContent = project.complete ? '未完成に戻す' : '完成にする'
+  completeButton.disabled = project === active
+}
+
+function renderAppearance() {
+  if (!current) return
+  office?.setAppearance(characterStyle, projectRoles(current))
+  for (const who of AGENTS) renderAgent(who)
+  office?.setSelected(current.selected)
 }
 
 function openProject(project) {
@@ -83,14 +155,14 @@ function openProject(project) {
   if (!officeTried) {
     officeTried = true
     try {
-      office = new Office($('office'), $('tags'), (who) => selectAgent(who))
+      office = new Office($('office'), $('tags'), (who) => selectAgent(who), characterStyle, projectRoles(project))
     } catch (error) {
       console.warn('3Dオフィスを表示できません', error)
       $('office').textContent = '3D表示を使えないときは、右のエージェント一覧から選んでね。'
     }
   }
+  renderAppearance()
   for (const who of AGENTS) {
-    renderAgent(who)
     const feed = cards[who].feed
     feed.replaceChildren()
     for (const message of project.people[who].messages) appendMsg(who, message)
@@ -171,7 +243,7 @@ for (const who of AGENTS) {
   card.innerHTML = `
     <div class="card-head">
       <div class="dot" aria-hidden="true"></div>
-      <div><div class="name">${p.name}</div><div class="job">${p.job} 担当</div></div>
+      <div><div class="name">${p.name}</div><div class="job"></div></div>
       <div class="chip">待機中</div>
     </div>
     <p class="agent-doing"></p>
@@ -187,7 +259,7 @@ for (const who of AGENTS) {
   }
   cards[who] = {
     card, tab, feed: card.querySelector('.feed'), chip: card.querySelector('.chip'),
-    usage: card.querySelector('.usage'), doing: card.querySelector('.agent-doing'),
+    usage: card.querySelector('.usage'), doing: card.querySelector('.agent-doing'), job: card.querySelector('.job'),
   }
 }
 
@@ -211,6 +283,8 @@ function renderAgent(who) {
   for (const state in STATE_TEXT) c.card.classList.toggle(state, state === person.state)
   c.tab.dataset.state = person.state
   c.chip.textContent = STATE_TEXT[person.state]
+  const role = Object.keys(ROLE_KEYS).find((role) => projectRoles(current)[role] === who)
+  c.job.textContent = ROLE_LABELS[role] + ' 担当'
   c.doing.textContent = person.state === 'work' || person.state === 'error' ? person.doing : ''
   office?.setDoing(who, person.state === 'work' ? person.doing : '')
   office?.setState(who, person.state)
@@ -262,6 +336,8 @@ function renderButtons() {
   const tip = busy && active !== current ? active.name + 'が作業中だよ' : ''
   $('startBtn').title = tip
   $('agentSend').title = tip
+  for (const select of $('roleFields').querySelectorAll('select')) select.disabled = busy
+  showRoleHint()
 }
 
 window.api.onMessage(({ who, type, data }) => {
@@ -272,14 +348,24 @@ window.api.onMessage(({ who, type, data }) => {
   const project = active
   if (!project) return
   if (who === 'boss') {
+    if (type === 'roles') {
+      project.runRoles = readRoles(data)
+      if (project === current) renderAppearance()
+      renderSummary(project)
+    }
     if (type === 'step') {
       project.step = data
+      if (PHASES.includes(data)) project.phase = data
+      saveProjectStatus(project)
       renderSummary(project)
       renderStep(project)
       renderButtons()
       if (END_STEPS.includes(data)) endRun()
     }
     if (type === 'round') {
+      project.round = data
+      saveProjectStatus(project)
+      renderSummary(project)
       for (const who of AGENTS) addMsg(project, who, 'round', `── 修正 ${data} 回目 ──`)
     }
     return
@@ -301,6 +387,7 @@ window.api.onMessage(({ who, type, data }) => {
     const kind = type === 'text' && who === 'gemini' ? 'log' : type
     addMsg(project, who, kind, data.trim())
   }
+  if (type === 'state' || type === 'doing') renderSummary(project)
   if (project === current && ['state', 'doing', 'verdict', 'fail'].includes(type)) renderAgent(who)
 })
 
@@ -321,12 +408,16 @@ async function start(agent = null) {
   project.request = request
   project.agent = agent
   project.step = 'ask'
+  project.phase = 'ask'
+  project.round = 0
+  project.runRoles = roles
+  saveProjectStatus(project)
   for (const who of agent ? [agent] : AGENTS) {
     Object.assign(project.people[who], { state: 'idle', doing: '', verdict: '', messages: [] })
     cards[who].feed.replaceChildren()
     renderAgent(who)
   }
-  addMsg(project, agent || 'claude', 'answer', '依頼: ' + request)
+  addMsg(project, agent || projectRoles(project).build, 'answer', '依頼: ' + request)
   renderSummary(project)
   renderStep(project)
   renderButtons()
@@ -340,10 +431,11 @@ async function start(agent = null) {
     if (result?.error && (!result.step || !agent)) throw new Error(result.error)
   } catch (error) {
     project.step = 'error'
-    addMsg(project, agent || 'claude', 'fail', error.message)
+    addMsg(project, agent || projectRoles(project).build, 'fail', error.message)
   } finally {
     endRun = null
     active = null
+    saveProjectStatus(project)
     for (const who of AGENTS) {
       const person = project.people[who]
       if (person.state === 'work' || person.state === 'wait') {
@@ -442,9 +534,10 @@ const CMDS = { claude: 'claude', codex: 'codex', gemini: 'agy（Antigravity CLI�
 
 function openTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === name))
-  $('tab-account').classList.toggle('hidden', name !== 'account')
-  $('tab-work').classList.toggle('hidden', name !== 'work')
-  $('setSave').classList.toggle('hidden', name !== 'work')
+  for (const page of ['account', 'work', 'appearance']) {
+    $('tab-' + page).classList.toggle('hidden', name !== page)
+  }
+  $('setSave').classList.toggle('hidden', name === 'account')
 }
 document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => openTab(t.dataset.tab)))
 
@@ -526,11 +619,62 @@ async function checkAccounts() {
   }
 }
 
+const roleSelects = Object.entries(ROLE_KEYS).map(([role, key]) => {
+  const label = document.createElement('label')
+  label.textContent = ROLE_LABELS[role]
+  const select = document.createElement('select')
+  select.dataset.key = key
+  select.replaceChildren(...AGENTS.map((who) => new Option(PEOPLE[who].name, who)))
+  label.append(select)
+  $('roleFields').append(label)
+  select.onchange = () => {
+    const other = roleSelects.find((field) => field !== select && field.value === select.value)
+    if (other) other.value = select.dataset.previous
+    for (const field of roleSelects) field.dataset.previous = field.value
+    showRoleHint()
+  }
+  return select
+})
+
+function showRoleHint() {
+  if (active) {
+    $('roleHint').textContent = '担当は実行中の依頼が終わってから変えられるよ。'
+    return
+  }
+  const builder = roleSelects[0].value
+  const permission = {
+    claude: ['claudeMode', 'plan'],
+    codex: ['codexSandbox', 'read-only'],
+    gemini: ['geminiMode', 'plan'],
+  }[builder]
+  const editingBlocked = permission && document.querySelector(`[data-key="${permission[0]}"]`).value === permission[1]
+  $('roleHint').textContent = editingBlocked
+    ? PEOPLE[builder].name + 'は今の設定だと編集できないよ。実装で編集が必要なら「動き方」を確認してね。'
+    : ''
+}
+
+for (const key of ['claudeMode', 'codexSandbox', 'geminiMode']) {
+  document.querySelector(`[data-key="${key}"]`).onchange = showRoleHint
+}
+
+function applySettings(s) {
+  roles = readRoles(s)
+  characterStyle = s.characterStyle === 'retro' ? 'retro' : 'mini'
+  renderAppearance()
+  renderButtons()
+}
+
 async function loadSettings() {
   const s = await window.api.getSettings()
   document.querySelectorAll('[data-key]').forEach((el) => {
-    el.value = s[el.dataset.key] ?? ''
+    if (s[el.dataset.key] !== undefined) el.value = s[el.dataset.key]
   })
+  const selected = readRoles(s)
+  roleSelects.forEach((select, index) => {
+    select.value = Object.values(selected)[index]
+    select.dataset.previous = select.value
+  })
+  applySettings(s)
   return s
 }
 
@@ -538,7 +682,7 @@ $('setBtn').onclick = () => {
   $('setBox').classList.remove('hidden')
   $('saveMsg').textContent = ''
   openTab('account')
-  loadSettings()
+  loadSettings().catch(() => { $('saveMsg').textContent = '設定を読み込めなかったよ。' })
   checkAccounts()
 }
 $('recheckBtn').onclick = checkAccounts
@@ -549,17 +693,23 @@ $('setSave').onclick = async () => {
   document.querySelectorAll('[data-key]').forEach((el) => {
     values[el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value.trim()
   })
-  await window.api.saveSettings(values)
-  $('maxFix').value = String(values.maxFix)
-  $('saveMsg').textContent = '✅ 保存したよ'
-  checkUpdate(false)
+  $('setSave').disabled = true
+  try {
+    const saved = await window.api.saveSettings(values)
+    if (!saved) throw new Error('保存できませんでした')
+    applySettings(values)
+    $('maxFix').value = String(values.maxFix)
+    $('saveMsg').textContent = '✅ 保存したよ'
+    checkUpdate(false)
+  } catch {
+    $('saveMsg').textContent = '設定を保存できなかったよ。入力内容を確認してね。'
+  } finally {
+    $('setSave').disabled = false
+  }
 }
-
-// 起動したら、修正の上限を設定の値にしておく
 loadSettings().then((s) => {
   if (s.maxFix !== undefined) $('maxFix').value = String(Math.min(3, s.maxFix))
-})
-
+}).catch(console.warn)
 
 // ===== 残り使用量 =====
 const WINDOW_NAMES = {
@@ -625,8 +775,9 @@ function showUsage(data) {
     box.innerHTML = (html || `<div class="u-empty">${EMPTY_TEXT[who]}</div>`) +
       `<button class="u-more" title="${DETAIL_HINT[who]}">詳しく</button>`
     box.querySelector('.u-more').onclick = async () => {
+      const project = current
       await window.api.openTerminal(who, 'usage')
-      addMsg(who, 'answer', `ターミナルを開いたよ。${DETAIL_HINT[who]}`)
+      if (project) addMsg(project, who, 'answer', `ターミナルを開いたよ。${DETAIL_HINT[who]}`)
     }
   }
 }

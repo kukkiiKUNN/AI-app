@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <title>AI Team</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="project-progress.css">
   <script type="importmap">
     {
       "imports": {
@@ -30,6 +31,7 @@
         <div class="tabs">
           <button class="tab on" data-tab="account">アカウント</button>
           <button class="tab" data-tab="work">動き方</button>
+          <button class="tab" data-tab="appearance">見た目と担当</button>
         </div>
       </div>
 
@@ -43,7 +45,7 @@
       <!-- 動き方 -->
       <div id="tab-work" class="tab-page hidden">
         <div class="form">
-          <h3><span class="dot" style="--c:#d97757"></span>Claude（実装）</h3>
+          <h3><span class="dot" style="--c:#d97757"></span>Claude</h3>
           <label>ファイル操作
             <select data-key="claudeMode">
               <option value="acceptEdits">ファイル編集だけOK（おすすめ）</option>
@@ -53,7 +55,7 @@
           </label>
           <label>モデル <input data-key="claudeModel" placeholder="空欄でいつもの（例: opus, sonnet）"></label>
 
-          <h3><span class="dot" style="--c:#10a37f"></span>Codex（コードレビュー）</h3>
+          <h3><span class="dot" style="--c:#10a37f"></span>Codex</h3>
           <label>ファイル操作
             <select data-key="codexSandbox">
               <option value="read-only">読むだけ（おすすめ）</option>
@@ -62,10 +64,11 @@
           </label>
           <label>モデル <input data-key="codexModel" placeholder="空欄でいつもの"></label>
 
-          <h3><span class="dot" style="--c:#5b8cff"></span>Gemini（画面チェック）</h3>
+          <h3><span class="dot" style="--c:#5b8cff"></span>Gemini</h3>
           <label>モード
             <select data-key="geminiMode">
               <option value="plan">考えるだけ（おすすめ）</option>
+              <option value="accept-edits">ファイル編集だけOK</option>
               <option value="default">ふつう</option>
             </select>
           </label>
@@ -81,9 +84,25 @@
           <label>agy の場所 <input data-key="agyPath" placeholder="空欄で自動"></label>
           <label>アップデートを確認するGitHub <input data-key="github" placeholder="ユーザー名/リポジトリ名"></label>
         </div>
-        <div class="up-msg" id="saveMsg"></div>
       </div>
 
+      <div id="tab-appearance" class="tab-page hidden">
+        <div class="form appearance-form">
+          <h3>キャラクターデザイン</h3>
+          <label>デザイン
+            <select data-key="characterStyle">
+              <option value="mini">① ミニ社員ロボ</option>
+              <option value="retro">② レトロ端末ロボ</option>
+            </select>
+          </label>
+          <h3>チームの担当</h3>
+          <div id="roleFields" class="form"></div>
+          <p class="hint">Claudeはオレンジ、Codexは緑、Geminiは青。担当を変えると、色を保ったまま見た目も変わるよ。</p>
+          <p id="roleHint" class="hint" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="up-msg" id="saveMsg" role="status"></div>
       <div class="modal-btns">
         <button id="setClose" class="ghost">閉じる</button>
         <button id="setSave" class="main hidden">保存</button>

@@ -467,19 +467,18 @@ input, select {
 .project-info h2, .project-path, .project-work { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-info h2 { font-size: 19px; }
 .project-path { color: #9fa9c0; font-size: 11px; margin-top: 3px; }
-.project-state {
-  grid-column: 1 / -1;
-  justify-self: start;
-  padding: 4px 10px;
-  border-radius: 99px;
-  background: #222a3b;
-  color: #b6c2d9;
-  font-size: 11px;
-}
-.active-project .project-state { color: #ffd1be; background: #412d2c; }
-.project-card[data-step="error"] .project-state { color: #ffb2b2; background: #412b34; }
 .project-work { grid-column: 1 / -1; color: #bfc8dc; min-height: 21px; }
-.project-open { grid-column: 1 / -1; justify-self: start; }
+.project-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.project-complete { background: transparent; color: #b9c7dc; border: 1px solid var(--line); }
+.project-complete:hover:not(:disabled) { background: #202a3c; }
+.appearance-form #roleHint { color: #efbe8b; }
+.appearance-form #roleHint:empty { display: none; }
 .project-open span { padding-left: 10px; color: #a8bfe0; }
 
 /* エージェント詳細 */

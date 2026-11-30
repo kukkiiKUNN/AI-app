@@ -8,17 +8,41 @@ const { pathToFileURL } = require('url')
 const settings = require('./settings')
 const myVersion = require('./package.json').version
 
+const agentNames = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
+const agents = Object.keys(agentNames)
+
+function teamRoles({ buildAgent, reviewAgent, visualAgent }) {
+  return { buildAgent, reviewAgent, visualAgent }
+}
+
+function validRoles(roles) {
+  const assigned = Object.values(roles)
+  return new Set(assigned).size === agents.length && assigned.every((agent) => agents.includes(agent))
+}
+
+const defaultRoles = teamRoles(settings)
+const styles = ['mini', 'retro']
+
 // ===== 設定の読み込み =====
 // settings.js（初期値）→ my-settings.js → 設定画面で保存したもの、の順に上書き
 try { Object.assign(settings, require('./my-settings')) } catch {}
 const saveFile = path.join(app.getPath('userData'), 'settings.json')
 const projectsFile = path.join(app.getPath('userData'), 'projects.json')
-try { Object.assign(settings, JSON.parse(fs.readFileSync(saveFile, 'utf8'))) } catch {}
+let savedSettings = {}
+try {
+  const saved = JSON.parse(fs.readFileSync(saveFile, 'utf8'))
+  if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+    savedSettings = saved
+    Object.assign(settings, saved)
+  }
+} catch {}
+if (!validRoles(teamRoles(settings))) Object.assign(settings, defaultRoles)
+if (!styles.includes(settings.characterStyle)) settings.characterStyle = 'mini'
 
 // 設定画面で変えられるもの
 const EDIT_KEYS = ['claudeMode', 'claudeModel', 'codexSandbox', 'codexModel',
   'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github',
-  'claudePath', 'codexPath', 'agyPath']
+  'claudePath', 'codexPath', 'agyPath', ...Object.keys(defaultRoles), 'characterStyle']
 
 // ===== PATH =====
 // アイコンから起動すると PATH が少ないので、CLIや node がありそうな場所を足す
@@ -312,10 +336,8 @@ function toolText(tool) {
   return `${tool.name} を使ってる…`
 }
 
-// ===== Claude（実装） =====
+// ===== Claude =====
 async function askClaude(folder, prompt, again) {
-  say('claude', 'state', 'work')
-  say('claude', 'doing', '考えてる…')
   const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', settings.claudeMode]
   if (settings.claudeModel) args.push('--model', settings.claudeModel)
   if (again) args.push('--continue')   // 前回の続きとして話す
@@ -349,13 +371,12 @@ async function askClaude(folder, prompt, again) {
   return { ok: true, text: answer }
 }
 
-// ===== Codex（コードレビュー） =====
-async function askCodex(folder, prompt, single = false) {
-  say('codex', 'state', 'work')
-  say('codex', 'doing', single ? '個別の指示を進めてる…' : 'コードを読んでる…')
+// ===== Codex =====
+async function askCodex(folder, prompt, shot) {
   const outFile = path.join(os.tmpdir(), `ai-team-codex-${randomUUID()}.txt`)
   const args = ['exec', '--json', '--sandbox', settings.codexSandbox, '--skip-git-repo-check', '-o', outFile]
   if (settings.codexModel) args.push('--model', settings.codexModel)
+  if (shot) args.push('--image', path.resolve(folder, shot), '--')
   args.push(prompt)
 
   let answer = ''
@@ -403,10 +424,8 @@ async function askCodex(folder, prompt, single = false) {
   return { ok: true, text: answer }
 }
 
-// ===== Gemini（画面チェック） =====
-async function askGemini(folder, prompt, single = false) {
-  say('gemini', 'state', 'work')
-  say('gemini', 'doing', single ? '個別の指示を進めてる…' : '画面を見てる…')
+// ===== Gemini =====
+async function askGemini(folder, prompt) {
   const args = ['-p', prompt, '--print-timeout', settings.timeLimit + 'm']
   if (settings.geminiMode && settings.geminiMode !== 'default') args.push('--mode', settings.geminiMode)
   if (settings.geminiModel) args.push('--model', settings.geminiModel)
@@ -423,7 +442,7 @@ async function askGemini(folder, prompt, single = false) {
 
 // ===== スクリーンショット =====
 // 「確認するページ」が空なら、フォルダの index.html を撮る
-async function takeShot(folder, page) {
+async function takeShot(folder, page, agent) {
   if (stopped) return null
   let url = (page || '').trim()
   if (!url) {
@@ -434,7 +453,8 @@ async function takeShot(folder, page) {
     url = pathToFileURL(path.resolve(folder, url)).href
   }
 
-  say('gemini', 'doing', 'スクショを撮ってる…')
+  say(agent, 'state', 'work')
+  say(agent, 'doing', 'スクショを撮ってる…')
   const shotWin = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { offscreen: true } })
   captureWindow = shotWin
   try {
@@ -446,10 +466,10 @@ async function takeShot(folder, page) {
     fs.mkdirSync(dir, { recursive: true })
     const file = path.join(dir, 'screen.png')
     fs.writeFileSync(file, img.toPNG())
-    say('gemini', 'shot', pathToFileURL(file).href + '?t=' + Date.now())
+    say(agent, 'shot', pathToFileURL(file).href + '?t=' + Date.now())
     return '.ai-team/screen.png'
   } catch (e) {
-    if (!stopped) say('gemini', 'log', `スクショ失敗: ${e.message}`)
+    if (!stopped) say(agent, 'log', `スクショ失敗: ${e.message}`)
     return null
   } finally {
     captureWindow = null
@@ -481,16 +501,23 @@ ipcMain.handle('get-projects', () => {
   }
 })
 
+function writeJson(file, value) {
+  const temp = file + '.' + randomUUID()
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(temp, JSON.stringify(value, null, 2), { mode: 0o600 })
+    fs.renameSync(temp, file)
+  } finally {
+    try { fs.rmSync(temp, { force: true }) } catch {}
+  }
+}
+
 ipcMain.handle('save-projects', (e, list) => {
   if (!Array.isArray(list) || !list.every(validFolder)) return false
-  const temp = projectsFile + '.' + randomUUID()
   try {
-    fs.mkdirSync(path.dirname(projectsFile), { recursive: true })
-    fs.writeFileSync(temp, JSON.stringify([...new Set(list)], null, 2), { mode: 0o600 })
-    fs.renameSync(temp, projectsFile)
+    writeJson(projectsFile, [...new Set(list)])
     return true
   } catch {
-    try { fs.rmSync(temp, { force: true }) } catch {}
     return false
   }
 })
@@ -503,8 +530,6 @@ ipcMain.handle('stop', () => {
   if (captureWindow && !captureWindow.isDestroyed()) captureWindow.destroy()
   return true
 })
-
-const agents = ['claude', 'codex', 'gemini']
 
 ipcMain.handle('start', async (e, payload) => {
   if (active) return { ok: false, error: 'ほかの作業が終わってからスタートしてね' }
@@ -525,7 +550,9 @@ ipcMain.handle('start', async (e, payload) => {
   let step = 'error'
   try {
     for (const who of agent ? [agent] : agents) say(who, 'state', 'idle')
-    step = agent ? await runSingle(agent, folder, request, page) : await runTeam(folder, request, page, maxFix)
+    const roles = teamRoles(settings)
+    if (!agent) say('boss', 'roles', roles)
+    step = agent ? await runSingle(agent, folder, request, page, roles.visualAgent) : await runTeam(folder, request, page, maxFix, roles)
   } catch (e) {
     if (!stopped) {
       if (agent) showFail(agent, e.message)
@@ -543,61 +570,77 @@ ipcMain.handle('start', async (e, payload) => {
   return { ok: step === 'single-finish' || step === 'finish' || step === 'half', step }
 })
 
-async function runSingle(agent, folder, request, page) {
+const workText = {
+  single: '個別の指示を進めてる…',
+  build: 'コードを作ってる…',
+  review: 'コードを読んでる…',
+  visual: '画面を見てる…',
+  fix: '指摘を直してる…',
+}
+
+function askAgent(agent, folder, prompt, work, shot) {
+  if (stopped) return { ok: false }
+  say(agent, 'state', 'work')
+  say(agent, 'doing', workText[work])
+  if (agent === 'claude') return askClaude(folder, prompt, work === 'fix')
+  if (agent === 'codex') return askCodex(folder, prompt, shot)
+  return askGemini(folder, prompt)
+}
+
+async function runSingle(agent, folder, request, page, visualAgent) {
   say('boss', 'step', 'single')
-  if (agent === 'gemini') say(agent, 'state', 'work')
-  const shot = agent === 'gemini' ? await takeShot(folder, page) : null
+  // Geminiの個別依頼でもこれまでどおり画面を渡す
+  const shot = agent === 'gemini' || agent === visualAgent ? await takeShot(folder, page, agent) : null
   if (stopped) return 'stop'
-  const prompt = settings.singlePrompt(request, shot)
-  let result
-  if (agent === 'claude') result = await askClaude(folder, prompt, false)
-  if (agent === 'codex') result = await askCodex(folder, prompt, true)
-  if (agent === 'gemini') result = await askGemini(folder, prompt, true)
+  const prompt = settings.singlePrompt(request, shot, agent)
+  const result = await askAgent(agent, folder, prompt, 'single', shot)
   return result.ok ? 'single-finish' : 'error'
 }
 
-async function runTeam(folder, request, page, maxFix) {
-  // 1. Claudeが実装
+async function runTeam(folder, request, page, maxFix, { buildAgent, reviewAgent, visualAgent }) {
+  // 1. 実装
   say('boss', 'step', 'build')
-  let claude = await askClaude(folder, settings.claudePrompt(request), false)
+  const builder = agentNames[buildAgent]
+  let build = await askAgent(buildAgent, folder, settings.claudePrompt(request), 'build')
   if (stopped) return 'stop'
-  if (!claude.ok) return 'error'
+  if (!build.ok) return 'error'
 
   for (let round = 0; round <= maxFix; round++) {
-    // 2. CodexとGeminiが同時にレビュー
+    // 2. コードと画面を同時にレビュー
     say('boss', 'step', 'review')
-    say('claude', 'state', 'wait')
-    const shot = await takeShot(folder, page)
-    if (stopped) return 'stop'
+    say(buildAgent, 'state', 'wait')
     const [codeRun, screenRun] = await Promise.allSettled([
-      askCodex(folder, settings.codexPrompt(request, claude.text)),
-      askGemini(folder, settings.geminiPrompt(request, claude.text, shot)),
+      askAgent(reviewAgent, folder, settings.codexPrompt(request, build.text, builder), 'review'),
+      takeShot(folder, page, visualAgent).then((shot) => askAgent(visualAgent, folder,
+        settings.geminiPrompt(request, build.text, shot, builder, visualAgent), 'visual', shot)),
     ])
     if (stopped) return 'stop'
-    if (codeRun.status === 'rejected') showFail('codex', codeRun.reason.message)
-    if (screenRun.status === 'rejected') showFail('gemini', screenRun.reason.message)
-    const codex = codeRun.value || { ok: false }
-    const gemini = screenRun.value || { ok: false }
-    say('claude', 'state', 'done')
+    if (codeRun.status === 'rejected') showFail(reviewAgent, codeRun.reason.message)
+    if (screenRun.status === 'rejected') showFail(visualAgent, screenRun.reason.message)
+    const review = codeRun.value || { ok: false }
+    const visual = screenRun.value || { ok: false }
+    say(buildAgent, 'state', 'done')
 
     // 2人とも失敗したら止める
-    if (!codex.ok && !gemini.ok) return 'error'
+    if (!review.ok && !visual.ok) return 'error'
 
-    if (codex.ok) say('codex', 'verdict', needFix(codex.text) ? 'fix' : 'ok')
-    if (gemini.ok) say('gemini', 'verdict', needFix(gemini.text) ? 'fix' : 'ok')
+    if (review.ok) say(reviewAgent, 'verdict', needFix(review.text) ? 'fix' : 'ok')
+    if (visual.ok) say(visualAgent, 'verdict', needFix(visual.text) ? 'fix' : 'ok')
 
-    if (!needFix(codex.text) && !needFix(gemini.text)) {
+    if (!needFix(review.text) && !needFix(visual.text)) {
       // 片方が失敗していたら「一部だけ」と伝える
-      return codex.ok && gemini.ok ? 'finish' : 'half'
+      return review.ok && visual.ok ? 'finish' : 'half'
     }
     if (round === maxFix) return 'limit'
 
-    // 3. Claudeが修正
+    // 3. 実装担当が修正
     say('boss', 'step', 'fix')
     say('boss', 'round', round + 1)
-    claude = await askClaude(folder, settings.fixPrompt(request, codex.text || '（失敗）', gemini.text || '（失敗）'), true)
+    const prompt = settings.fixPrompt(request, review.text || '（失敗）', visual.text || '（失敗）',
+      agentNames[reviewAgent], agentNames[visualAgent], build.text)
+    build = await askAgent(buildAgent, folder, prompt, 'fix')
     if (stopped) return 'stop'
-    if (!claude.ok) return 'error'
+    if (!build.ok) return 'error'
   }
 }
 
@@ -611,12 +654,15 @@ ipcMain.handle('get-settings', () => {
 ipcMain.handle('save-settings', (e, values) => {
   const save = {}
   for (const key of EDIT_KEYS) {
-    if (values[key] === undefined) continue
-    settings[key] = values[key]
-    save[key] = values[key]
+    if (values?.[key] !== undefined) save[key] = values[key]
+    else if (savedSettings[key] !== undefined) save[key] = settings[key]
   }
-  fs.mkdirSync(path.dirname(saveFile), { recursive: true })
-  fs.writeFileSync(saveFile, JSON.stringify(save, null, 2))
+  const next = { ...settings, ...save }
+  if (!validRoles(teamRoles(next))) throw new Error('3つの担当にそれぞれ別のAIを選んでね')
+  if (!styles.includes(next.characterStyle)) throw new Error('キャラクターの見た目を選び直してね')
+  writeJson(saveFile, save)
+  savedSettings = save
+  Object.assign(settings, save)
   return true
 })
 

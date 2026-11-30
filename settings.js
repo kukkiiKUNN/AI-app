@@ -9,17 +9,22 @@ module.exports = {
 
   // ↓ ここから下の「動き方」は、アプリの設定画面（⚙️）からも変えられる
 
-  // Claude Code（実装担当）
+  buildAgent: 'claude',
+  reviewAgent: 'codex',
+  visualAgent: 'gemini',
+  characterStyle: 'mini',
+
+  // Claude Code
   // acceptEdits = ファイル編集はOK、コマンド実行は止まる（安全寄り）
   // bypassPermissions = 何でも勝手にやる（npm install なども）
   claudeMode: 'acceptEdits',
   claudeModel: '',          // 空ならいつものモデル（例: opus, sonnet）
 
-  // Codex（レビュー担当）: read-only = ファイルは書き換えない
+  // Codex: read-only = ファイルは書き換えない
   codexSandbox: 'read-only',
   codexModel: '',
 
-  // Antigravity CLI（Gemini担当）: plan = 編集しないで考えるだけ
+  // Gemini（Antigravity CLI）: plan = 編集しないで考えるだけ
   geminiMode: 'plan',
   geminiModel: '',
 
@@ -36,8 +41,8 @@ module.exports = {
 
   // ----- 各AIに渡す指示文 -----
 
-  singlePrompt(request, shot) {
-    const screenshot = shot ? `\n\n参考のスクリーンショット: @${shot}` : ''
+  singlePrompt(request, shot, agent = 'gemini') {
+    const screenshot = shot ? `\n\n参考のスクリーンショット: ${agent === 'gemini' ? '@' : ''}${shot}\n画像を実際に開いて確認してください。` : ''
     return `このフォルダで次の個別依頼に対応してください。設定されている権限の範囲で作業し、結果を日本語で伝えてください。
 
 【個別依頼】
@@ -54,23 +59,26 @@ ${request}
 終わったら「変更したファイル」と「何をどう変えたか」を日本語で短くまとめてください。`
   },
 
-  fixPrompt(request, codex, gemini) {
+  fixPrompt(request, codeReview, visualReview, reviewer = 'Codex', visual = 'Gemini', previous = '') {
     return `レビューで指摘が来ました。元の依頼を守ったまま、必要な修正をしてください。
 的外れな指摘は直さなくてOKですが、その理由を書いてください。
 
 【元の依頼】
 ${request}
 
-【Codex（コードレビュー）の指摘】
-${codex}
+【直前の実装報告】
+${previous || '（報告なし）'}
 
-【Gemini（画面チェック）の指摘】
-${gemini}
+【${reviewer}（コードレビュー）の指摘】
+${codeReview}
+
+【${visual}（画面チェック）の指摘】
+${visualReview}
 
 終わったら、何を直したかを日本語で短くまとめてください。`
   },
 
-  codexPrompt(request, claude) {
+  codexPrompt(request, report, builder = 'Claude') {
     return `あなたはコードレビューと動作確認の担当です。ファイルは編集しないでください。
 gitがあれば git diff で変更を見てください。テストやビルドのコマンドがあれば実行して確認してください。
 
@@ -82,16 +90,16 @@ gitがあれば git diff で変更を見てください。テストやビルド�
 【依頼】
 ${request}
 
-【実装担当（Claude）の報告】
-${claude}
+【実装担当（${builder}）の報告】
+${report}
 
 日本語で、直すべき点を箇条書きで答えてください。
 一番最後の行は必ず「判定: OK」か「判定: 要修正」のどちらかにしてください。`
   },
 
-  geminiPrompt(request, claude, shot) {
+  geminiPrompt(request, report, shot, builder = 'Claude', agent = 'gemini') {
     const look = shot
-      ? `画面のスクリーンショットはこれです: @${shot}\nこのファイルを開いて、実際の見た目を確認してください。`
+      ? `画面のスクリーンショットはこれです: ${agent === 'gemini' ? '@' : ''}${shot}\nこのファイルか添付画像を開いて、実際の見た目を確認してください。`
       : `スクリーンショットは撮れませんでした。HTML/CSSなどのコードから見た目を想像して確認してください。`
     return `あなたは画面デザインと使いやすさの確認担当です。ファイルは編集しないでください。
 ${look}
@@ -104,8 +112,8 @@ ${look}
 【依頼】
 ${request}
 
-【実装担当（Claude）の報告】
-${claude}
+【実装担当（${builder}）の報告】
+${report}
 
 日本語で、気になる点を箇条書きで答えてください。
 一番最後の行は必ず「判定: OK」か「判定: 要修正」のどちらかにしてください。`

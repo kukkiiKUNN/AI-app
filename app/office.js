@@ -1,11 +1,19 @@
 // 3Dのオフィス。3人のAI社員がそれぞれのデスクで働く
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { makeCharacter, disposeCharacter } from './characters.js'
+
+const SEATS = {
+  review: { job: 'コードレビュー', x: -3.5, z: 0.5 },
+  build: { job: '実装', x: 0, z: -0.6 },
+  visual: { job: '画面チェック', x: 3.5, z: 0.5 },
+}
+const DEFAULT_ROLES = { build: 'claude', review: 'codex', visual: 'gemini' }
 
 export const PEOPLE = {
-  codex:  { name: 'Codex',  job: 'コードレビュー', color: 0x10a37f, x: -3.5, z: 0.5 },
-  claude: { name: 'Claude', job: '実装',         color: 0xd97757, x: 0,    z: -0.6 },
-  gemini: { name: 'Gemini', job: '画面チェック',   color: 0x5b8cff, x: 3.5,  z: 0.5 },
+  codex: { name: 'Codex', job: SEATS.review.job, color: 0x10a37f },
+  claude: { name: 'Claude', job: SEATS.build.job, color: 0xd97757 },
+  gemini: { name: 'Gemini', job: SEATS.visual.job, color: 0x5b8cff },
 }
 
 const STATE_TEXT = { idle: '待機中', work: '作業中', wait: 'レビュー待ち', done: '完了', error: 'エラー' }
@@ -22,7 +30,7 @@ function box(w, h, d, m) {
 }
 
 export class Office {
-  constructor(holder, tagLayer, onSelect = () => {}) {
+  constructor(holder, tagLayer, onSelect = () => {}, style = 'mini', roles = DEFAULT_ROLES) {
     this.holder = holder
     this.tagLayer = tagLayer
     this.onSelect = onSelect
@@ -54,6 +62,7 @@ export class Office {
 
     this.makeRoom()
     for (const who in PEOPLE) this.workers[who] = this.makeWorker(who)
+    this.setAppearance(style, roles)
     this.watchSeats()
 
     this.clock = new THREE.Clock()
@@ -202,13 +211,11 @@ export class Office {
     const info = PEOPLE[who]
     const color = new THREE.Color(info.color)
     const group = new THREE.Group()
-    group.position.set(info.x, 0, info.z)
-    group.rotation.y = -info.x * 0.09   // 少し真ん中を向く
     this.scene.add(group)
 
     // キャラとデスクの範囲を、3D画面のボタンにする
-    const seatTarget = new THREE.Mesh(new THREE.BoxGeometry(2.42, 2.5, 1.85))
-    seatTarget.position.set(0, 1.25, 0.05)
+    const seatTarget = new THREE.Mesh(new THREE.BoxGeometry(2.42, 2.72, 1.85))
+    seatTarget.position.set(0, 1.36, 0.05)
     seatTarget.visible = false
     seatTarget.userData.who = who
     group.add(seatTarget)
@@ -268,82 +275,6 @@ export class Office {
     pole.position.set(0, 0.27, -0.55)
     group.add(pole)
 
-    // ----- キャラ -----
-    const body = new THREE.Group()
-    body.position.set(0, 0, -0.55)
-    group.add(body)
-
-    const shell = mat(color, { roughness: 0.35 })
-    const white = mat(0xf2f0eb, { roughness: 0.4 })
-
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.33, 0.35, 8, 20), shell)
-    torso.position.y = 1.12
-    torso.castShadow = true
-    body.add(torso)
-
-    const head = new THREE.Group()
-    head.position.y = 1.88
-    body.add(head)
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.36, 32, 24), white)
-    skull.castShadow = true
-    head.add(skull)
-    const visor = new THREE.Mesh(
-      new THREE.SphereGeometry(0.3, 32, 16),
-      new THREE.MeshStandardMaterial({ color: 0x0d0f16, roughness: 0.15, metalness: 0.5 })
-    )
-    visor.scale.set(0.95, 0.55, 0.45)
-    visor.position.set(0, 0.0, 0.2)
-    head.add(visor)
-
-    const eyeMat = new THREE.MeshBasicMaterial({ color })
-    const eyes = []
-    for (const ex of [-0.1, 0.1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), eyeMat)
-      eye.position.set(ex, 0.01, 0.33)
-      head.add(eye)
-      eyes.push(eye)
-    }
-
-    // それぞれの目印（アクセサリー）
-    if (who === 'claude') {
-      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.25), white)
-      stick.position.y = 0.45
-      head.add(stick)
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 16), new THREE.MeshBasicMaterial({ color }))
-      ball.position.y = 0.6
-      head.add(ball)
-    }
-    if (who === 'codex') {
-      const phones = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.04, 10, 32, Math.PI), mat(0x22252e))
-      phones.position.y = 0.02
-      head.add(phones)
-      for (const px of [-0.38, 0.38]) {
-        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 20), mat(0x22252e))
-        cup.rotation.z = Math.PI / 2
-        cup.position.set(px, 0, 0)
-        head.add(cup)
-      }
-    }
-    let gem = null
-    if (who === 'gemini') {
-      gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.12), new THREE.MeshBasicMaterial({ color }))
-      gem.position.y = 0.62
-      head.add(gem)
-    }
-
-    // うで（肩を中心に回す）
-    const arms = []
-    for (const side of [-1, 1]) {
-      const shoulder = new THREE.Group()
-      shoulder.position.set(side * 0.4, 1.32, 0)
-      body.add(shoulder)
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.35, 6, 12), shell)
-      arm.position.y = -0.25
-      arm.castShadow = true
-      shoulder.add(arm)
-      arms.push(shoulder)
-    }
-
     // うしろのボード（名前と状態を表示）
     const canvas = document.createElement('canvas')
     canvas.width = 512
@@ -364,15 +295,13 @@ export class Office {
     tag.innerHTML = `<div class="tag-bubble"></div><button type="button" class="tag-select" aria-pressed="false"></button><div class="tag-badge"></div>`
     const button = tag.querySelector('button')
     button.textContent = info.name
-    button.setAttribute('aria-label', `${info.name}、${STATE_TEXT.idle}。状態とログを開く`)
     button.addEventListener('click', () => this.onSelect(who))
     this.tagLayer.appendChild(tag)
 
     const worker = {
-      info, color, seatTarget, stripe, body, head, arms, eyes, glow, screen, gem,
+      info, color, group, seatTarget, stripe, glow, screen,
       canvas, texture, tag, button, state: 'idle', since: 0, doing: '', verdict: null,
     }
-    this.drawBoard(worker)
     return worker
   }
 
@@ -393,7 +322,7 @@ export class Office {
     g.fillText(w.info.name, 40, 100)
     g.fillStyle = '#9aa0b4'
     g.font = '32px -apple-system, "Hiragino Sans", sans-serif'
-    g.fillText(w.info.job + ' 担当', 40, 150)
+    g.fillText(SEATS[w.role].job + ' 担当', 40, 150)
 
     g.fillStyle = w.state === 'error' ? '#ff6b6b' : c
     g.font = 'bold 36px -apple-system, "Hiragino Sans", sans-serif'
@@ -403,6 +332,36 @@ export class Office {
   }
 
   // ----- 外から呼ぶもの -----
+  setAppearance(style, roles) {
+    const roleList = Object.keys(SEATS)
+    const providers = roleList.map(role => roles?.[role])
+    if (!providers.every(who => Object.hasOwn(PEOPLE, who)) || new Set(providers).size !== roleList.length) {
+      roles = DEFAULT_ROLES
+    }
+    style = style === 'retro' ? 'retro' : 'mini'
+    for (const role of roleList) {
+      const w = this.workers[roles[role]]
+      if (w.role === role && w.style === style) continue
+
+      const { x, z } = SEATS[role]
+      w.group.position.set(x, 0, z)
+      w.group.rotation.y = -x * 0.09
+      if (w.body) {
+        w.group.remove(w.body)
+        disposeCharacter(w.body)
+      }
+      const character = makeCharacter(style, role, w.color)
+      w.group.add(character.body)
+      Object.assign(w, character, { role, style })
+      this.nameButton(w)
+      this.drawBoard(w)
+    }
+  }
+
+  nameButton(w) {
+    w.button.setAttribute('aria-label', `${w.info.name}、${SEATS[w.role].job}、${STATE_TEXT[w.state]}。状態とログを開く`)
+  }
+
   setSelected(who) {
     for (const [key, worker] of Object.entries(this.workers)) {
       worker.button.setAttribute('aria-pressed', String(key === who))
@@ -414,7 +373,7 @@ export class Office {
     const w = this.workers[who]
     if (!w) return
     w.state = state
-    w.button.setAttribute('aria-label', `${w.info.name}、${STATE_TEXT[state]}。状態とログを開く`)
+    this.nameButton(w)
     w.since = this.clock.getElapsedTime()
     if (state === 'work') w.verdict = null
     if (state !== 'work') w.doing = state === 'done' ? 'できた！' : ''
@@ -451,7 +410,7 @@ export class Office {
       const w = this.workers[who]
       const age = t - w.since
       const [left, right] = w.arms
-      let bodyY = Math.sin(t * 1.6 + w.info.x) * 0.015
+      let bodyY = Math.sin(t * 1.6 + w.group.position.x) * 0.015
       let headTurn = 0
       let headTilt = 0
 
@@ -493,14 +452,14 @@ export class Office {
       w.head.rotation.x += (headTilt - w.head.rotation.x) * 0.08
 
       // まばたき
-      const blink = (t + w.info.x) % 4 < 0.12 ? 0.1 : 1
+      const blink = (t + w.group.position.x) % 4 < 0.12 ? 0.1 : 1
       w.eyes.forEach((e) => {
         e.scale.y = blink
         e.material.color.set(w.state === 'error' ? 0xff4d4d : w.color)
       })
       if (w.gem) {
         w.gem.rotation.y = t * 2
-        w.gem.position.y = 0.62 + Math.sin(t * 3) * 0.04
+        w.gem.position.y = 0.53 + Math.sin(t * 3) * 0.04
       }
 
       this.moveTag(w)
@@ -513,7 +472,7 @@ export class Office {
   moveTag(w) {
     const p = new THREE.Vector3()
     w.head.getWorldPosition(p)
-    p.y += 0.7
+    p.y += 0.82
     p.project(this.camera)
     const x = (p.x * 0.5 + 0.5) * this.holder.clientWidth
     const y = (-p.y * 0.5 + 0.5) * this.holder.clientHeight
