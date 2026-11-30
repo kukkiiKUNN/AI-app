@@ -36,6 +36,14 @@ module.exports = {
 
   // ----- 各AIに渡す指示文 -----
 
+  singlePrompt(request, shot) {
+    const screenshot = shot ? `\n\n参考のスクリーンショット: @${shot}` : ''
+    return `このフォルダで次の個別依頼に対応してください。設定されている権限の範囲で作業し、結果を日本語で伝えてください。
+
+【個別依頼】
+${request}${screenshot}`
+  },
+
   claudePrompt(request) {
     return `あなたはこのチームの実装担当です。次の依頼を、このフォルダのコードに実装してください。
 日本語の細かいニュアンスもくみ取ってください。

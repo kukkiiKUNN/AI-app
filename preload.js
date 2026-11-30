@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('api', {
 
   // 開発
   pickFolder: ask('pick-folder'),
+  getProjects: ask('get-projects'),
+  saveProjects: ask('save-projects'),
   start: ask('start'),
   stop: ask('stop'),
 

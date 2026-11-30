@@ -16,8 +16,8 @@
 <body>
   <header>
     <div class="logo">AI Team<span>開発オフィス</span></div>
-    <button id="folderBtn" class="ghost">📁 開発フォルダを選ぶ</button>
-    <div id="folderPath" class="path">まだ選ばれていません</div>
+    <button id="projectMenuBtn" class="ghost hidden">← プロジェクト一覧</button>
+    <div id="folderPath" class="path hidden"></div>
     <button id="verBtn" class="ver">v-</button>
     <button id="setBtn" class="ghost icon-btn" title="設定">⚙️</button>
   </header>
@@ -106,42 +106,67 @@
     </div>
   </div>
 
-  <main>
-    <section class="stage">
-      <!-- 進行度 -->
-      <ol id="steps" class="steps">
-        <li data-step="ask">依頼</li>
-        <li data-step="build">実装</li>
-        <li data-step="review">レビュー</li>
-        <li data-step="fix">修正</li>
-        <li data-step="finish">完了</li>
-      </ol>
-      <div id="office" class="office"></div>
-      <div id="tags" class="tags"></div>
-      <div id="status" class="status">依頼を入力してスタートしてね</div>
-    </section>
-
-    <aside id="cards" class="cards"></aside>
+  <main id="projectMenu" class="project-menu" aria-labelledby="projectsTitle">
+    <div class="menu-head">
+      <div>
+        <h1 id="projectsTitle" tabindex="-1">プロジェクト</h1>
+        <p id="menuHint">プロジェクトを選ぶと、担当AIの作業やログを確認できるよ。</p>
+      </div>
+      <button id="folderBtn" class="main">＋ プロジェクトを追加</button>
+    </div>
+    <p id="menuMessage" class="menu-message" role="status"></p>
+    <section id="projectList" class="project-list" aria-label="登録済みのプロジェクト"></section>
   </main>
 
-  <footer>
-    <textarea id="request" placeholder="何を作りたい？何を直したい？日本語でOK（⌘+Enterで送信）"></textarea>
-    <div class="options">
-      <label>確認するページ
-        <input id="page" placeholder="空欄なら index.html（例: http://localhost:5173）">
-      </label>
-      <label>修正の上限
-        <select id="maxFix">
-          <option value="0">0回</option>
-          <option value="1">1回</option>
-          <option value="2" selected>2回</option>
-          <option value="3">3回</option>
-        </select>
-      </label>
-      <button id="startBtn" class="main">スタート</button>
-      <button id="stopBtn" class="ghost" disabled>停止</button>
-    </div>
-  </footer>
+  <section id="projectView" class="project-view hidden" aria-label="プロジェクト詳細">
+    <main class="workplace">
+      <section class="stage" aria-label="3Dオフィス">
+        <!-- 進行度 -->
+        <ol id="steps" class="steps">
+          <li data-step="ask">依頼</li>
+          <li data-step="build">実装</li>
+          <li data-step="review">レビュー</li>
+          <li data-step="fix">修正</li>
+          <li data-step="finish">完了</li>
+        </ol>
+        <div id="office" class="office"></div>
+        <div id="tags" class="tags"></div>
+        <div id="status" class="status" role="status">依頼を入力してスタートしてね</div>
+      </section>
+
+      <aside class="inspector" aria-labelledby="agentTitle">
+        <div class="inspector-head">
+          <h2 id="agentTitle">エージェント</h2>
+          <div id="agentTabs" class="agent-tabs" aria-label="表示するエージェント"></div>
+        </div>
+        <div id="cards" class="cards"></div>
+        <form id="agentForm" class="agent-form">
+          <label id="agentLabel" for="agentRequest">個別に指示</label>
+          <textarea id="agentRequest" rows="2" placeholder="このエージェントに依頼したいこと" required></textarea>
+          <button id="agentSend" class="ghost" type="submit">個別に送信</button>
+        </form>
+      </aside>
+    </main>
+
+    <footer>
+      <textarea id="request" aria-label="チームへの依頼" placeholder="チームへの依頼（⌘+Enterで送信）"></textarea>
+      <div class="options">
+        <label>確認するページ
+          <input id="page" placeholder="空欄なら index.html（例: http://localhost:5173）">
+        </label>
+        <label>修正の上限
+          <select id="maxFix">
+            <option value="0">0回</option>
+            <option value="1">1回</option>
+            <option value="2" selected>2回</option>
+            <option value="3">3回</option>
+          </select>
+        </label>
+        <button id="startBtn" class="main">チームで実行</button>
+        <button id="stopBtn" class="ghost" disabled>停止</button>
+      </div>
+    </footer>
+  </section>
 
   <script type="module" src="app.js"></script>
 </body>

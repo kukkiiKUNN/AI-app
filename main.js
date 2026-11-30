@@ -1,8 +1,10 @@
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
 const { spawn, execSync } = require('child_process')
+const { randomUUID } = require('crypto')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
+const { pathToFileURL } = require('url')
 const settings = require('./settings')
 const myVersion = require('./package.json').version
 
@@ -10,6 +12,7 @@ const myVersion = require('./package.json').version
 // settings.js（初期値）→ my-settings.js → 設定画面で保存したもの、の順に上書き
 try { Object.assign(settings, require('./my-settings')) } catch {}
 const saveFile = path.join(app.getPath('userData'), 'settings.json')
+const projectsFile = path.join(app.getPath('userData'), 'projects.json')
 try { Object.assign(settings, JSON.parse(fs.readFileSync(saveFile, 'utf8'))) } catch {}
 
 // 設定画面で変えられるもの
@@ -80,6 +83,8 @@ function cmdFor(name) {
 let win
 let running = []    // 今動いているAI
 let stopped = false
+let active = false
+let captureWindow
 
 app.whenReady().then(() => {
   if (app.dock) app.dock.setIcon(path.join(__dirname, 'icon.png'))
@@ -95,6 +100,7 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'app', 'index.html'))
 })
 app.on('window-all-closed', () => app.quit())
+app.on('before-quit', () => running.forEach((run) => run.stop('SIGKILL')))
 
 // 画面にメッセージを送る
 function say(who, type, data) {
@@ -219,29 +225,40 @@ function run(who, cmd, args, folder, onLine) {
   return new Promise((done) => {
     if (stopped) return done({ ok: false, text: '', error: '停止しました' })
 
-    const p = spawn(cmd, args, { cwd: folder, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
-    running.push(p)
+    const group = process.platform !== 'win32'
+    const p = spawn(cmd, args, { cwd: folder, env: process.env, detached: group, stdio: ['ignore', 'pipe', 'pipe'] })
+    let forceTimer
+    const kill = (signal) => {
+      if (!p.pid) return
+      try {
+        // AIが起動したコマンドも同じグループで止める
+        if (group) process.kill(-p.pid, signal)
+        else p.kill(signal)
+      } catch {}
+    }
+    const child = {
+      stop(signal = 'SIGTERM') {
+        kill(signal)
+        if (signal === 'SIGTERM' && !forceTimer) forceTimer = setTimeout(() => kill('SIGKILL'), 3000)
+      },
+    }
+    running.push(child)
     let all = ''
     let rest = ''
     let errText = ''
-    let finished = false
+    let timedOut = false
 
     // 制限時間をこえたら止める
     const timer = setTimeout(() => {
+      timedOut = true
       errText += `\n${settings.timeLimit}分たっても終わらなかったので止めたよ`
-      p.kill()
+      child.stop()
     }, settings.timeLimit * 60 * 1000)
 
-    const finish = (result) => {
-      if (finished) return
-      finished = true
-      clearTimeout(timer)
-      running = running.filter((x) => x !== p)
-      done(result)
-    }
-
+    p.stdout.setEncoding('utf8')
+    p.stderr.setEncoding('utf8')
     p.stdout.on('data', (d) => {
-      rest += d.toString()
+      rest += d
       const lines = rest.split('\n')
       rest = lines.pop()
       for (const line of lines) {
@@ -251,7 +268,7 @@ function run(who, cmd, args, folder, onLine) {
     })
     p.stderr.on('data', (d) => {
       errText += d.toString()
-      say(who, 'log', d.toString())
+      say(who, 'log', d)
     })
     p.on('error', (e) => {
       let msg = e.message
@@ -260,14 +277,18 @@ function run(who, cmd, args, folder, onLine) {
           ? `「${cmd}」はあるけど起動できなかったよ。node が見つからないのかも。⚙️ 設定 → アカウント を見てね`
           : `「${path.basename(cmd)}」が見つからないよ。⚙️ 設定 → アカウント でインストールしてね`
       }
-      finish({ ok: false, text: '', error: msg })
+      errText += '\n' + msg
     })
     p.on('close', (code) => {
+      clearTimeout(timer)
+      if (forceTimer) kill('SIGKILL')
+      clearTimeout(forceTimer)
+      running = running.filter((run) => run !== child)
       if (rest) { all += rest; onLine(rest) }
-      if (code === 0) return finish({ ok: true, text: all })
+      if (code === 0 && !timedOut) return done({ ok: true, text: all })
       // エラーの最後のほうだけ見せる
       const tail = (errText.trim() || all.trim()).split('\n').slice(-12).join('\n')
-      finish({ ok: false, text: all, error: tail || `終了コード ${code} で止まったよ` })
+      done({ ok: false, text: all, error: tail || `終了コード ${code} で止まったよ` })
     })
   })
 }
@@ -329,33 +350,63 @@ async function askClaude(folder, prompt, again) {
 }
 
 // ===== Codex（コードレビュー） =====
-async function askCodex(folder, prompt) {
+async function askCodex(folder, prompt, single = false) {
   say('codex', 'state', 'work')
-  say('codex', 'doing', 'コードを読んでる…')
-  const outFile = path.join(os.tmpdir(), `ai-team-codex-${Date.now()}.txt`)
-  const args = ['exec', '--sandbox', settings.codexSandbox, '--skip-git-repo-check', '-o', outFile]
+  say('codex', 'doing', single ? '個別の指示を進めてる…' : 'コードを読んでる…')
+  const outFile = path.join(os.tmpdir(), `ai-team-codex-${randomUUID()}.txt`)
+  const args = ['exec', '--json', '--sandbox', settings.codexSandbox, '--skip-git-repo-check', '-o', outFile]
   if (settings.codexModel) args.push('--model', settings.codexModel)
   args.push(prompt)
 
-  const r = await run('codex', cmdFor('codex'), args, folder, (line) => say('codex', 'log', line))
+  let answer = ''
+  let plainText = ''
+  let failed = ''
+  let commandId
+  const r = await run('codex', cmdFor('codex'), args, folder, (line) => {
+    let event
+    try { event = JSON.parse(line) } catch {
+      plainText += line + '\n'
+      say('codex', 'log', line)
+      return
+    }
 
-  let answer = r.text
+    if (event?.type === 'turn.failed') failed = event.error?.message || 'Codexがエラーを返したよ'
+    if (event?.type === 'error' && event.message) say('codex', 'log', event.message)
+    const item = event?.item
+    if (event?.type === 'item.started' && item?.type === 'command_execution' && item.command) {
+      commandId = item.id
+      say('codex', 'doing', 'コマンドを実行中… ' + item.command.split('\n')[0].slice(0, 110))
+    }
+    if (event?.type !== 'item.completed' || !item) return
+    if (item.type === 'agent_message' && item.text) answer = item.text
+    if (item.type === 'command_execution') {
+      if (commandId === item.id) say('codex', 'doing', 'コマンドの結果を確認してる…')
+      if (item.aggregated_output) say('codex', 'log', item.aggregated_output)
+    }
+    if (item.type === 'file_change' && item.changes?.length) {
+      const files = item.changes.map((change) => change.path).join(', ')
+      say('codex', 'doing', (item.status === 'failed' ? 'ファイル変更に失敗: ' : 'ファイルの変更: ') + files.slice(0, 110))
+      if (files.length > 110) say('codex', 'log', files)
+    }
+  })
+
   if (fs.existsSync(outFile)) {
-    answer = fs.readFileSync(outFile, 'utf8')
+    answer = fs.readFileSync(outFile, 'utf8').trim() || answer
     fs.unlinkSync(outFile)
   }
+  answer ||= plainText.trim()
   if (stopped) { say('codex', 'state', 'idle'); return { ok: false } }
   say('boss', 'usage', getUsage())
-  if (!r.ok) { showFail('codex', r.error); return { ok: false } }
+  if (!r.ok || failed) { showFail('codex', failed || r.error); return { ok: false } }
   say('codex', 'answer', answer || '（返事がなかったよ）')
   say('codex', 'state', 'done')
   return { ok: true, text: answer }
 }
 
 // ===== Gemini（画面チェック） =====
-async function askGemini(folder, prompt) {
+async function askGemini(folder, prompt, single = false) {
   say('gemini', 'state', 'work')
-  say('gemini', 'doing', '画面を見てる…')
+  say('gemini', 'doing', single ? '個別の指示を進めてる…' : '画面を見てる…')
   const args = ['-p', prompt, '--print-timeout', settings.timeLimit + 'm']
   if (settings.geminiMode && settings.geminiMode !== 'default') args.push('--mode', settings.geminiMode)
   if (settings.geminiModel) args.push('--model', settings.geminiModel)
@@ -373,31 +424,36 @@ async function askGemini(folder, prompt) {
 // ===== スクリーンショット =====
 // 「確認するページ」が空なら、フォルダの index.html を撮る
 async function takeShot(folder, page) {
+  if (stopped) return null
   let url = (page || '').trim()
   if (!url) {
     const index = path.join(folder, 'index.html')
     if (!fs.existsSync(index)) return null
-    url = 'file://' + index
+    url = pathToFileURL(index).href
   } else if (!/^(https?|file):/.test(url)) {
-    url = 'file://' + path.resolve(folder, url)
+    url = pathToFileURL(path.resolve(folder, url)).href
   }
 
   say('gemini', 'doing', 'スクショを撮ってる…')
   const shotWin = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { offscreen: true } })
+  captureWindow = shotWin
   try {
     await shotWin.loadURL(url)
     await new Promise((r) => setTimeout(r, 2000))   // アニメーションが落ち着くまで待つ
+    if (stopped) return null
     const img = await shotWin.webContents.capturePage()
     const dir = path.join(folder, '.ai-team')
     fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, 'screen.png'), img.toPNG())
-    say('gemini', 'shot', 'file://' + path.join(dir, 'screen.png') + '?t=' + Date.now())
+    const file = path.join(dir, 'screen.png')
+    fs.writeFileSync(file, img.toPNG())
+    say('gemini', 'shot', pathToFileURL(file).href + '?t=' + Date.now())
     return '.ai-team/screen.png'
   } catch (e) {
-    say('gemini', 'log', `スクショ失敗: ${e.message}`)
+    if (!stopped) say('gemini', 'log', `スクショ失敗: ${e.message}`)
     return null
   } finally {
-    shotWin.destroy()
+    captureWindow = null
+    if (!shotWin.isDestroyed()) shotWin.destroy()
   }
 }
 
@@ -409,58 +465,141 @@ function needFix(text) {
 // ===== 開発の流れ =====
 ipcMain.handle('pick-folder', async () => {
   const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] })
-  return r.canceled ? null : r.filePaths[0]
+  return r.canceled ? null : fs.realpathSync(r.filePaths[0])
+})
+
+function validFolder(folder) {
+  return typeof folder === 'string' && path.isAbsolute(folder) && !folder.includes('\0')
+}
+
+ipcMain.handle('get-projects', () => {
+  try {
+    const list = JSON.parse(fs.readFileSync(projectsFile, 'utf8'))
+    return Array.isArray(list) ? [...new Set(list.filter(validFolder))] : []
+  } catch {
+    return []
+  }
+})
+
+ipcMain.handle('save-projects', (e, list) => {
+  if (!Array.isArray(list) || !list.every(validFolder)) return false
+  const temp = projectsFile + '.' + randomUUID()
+  try {
+    fs.mkdirSync(path.dirname(projectsFile), { recursive: true })
+    fs.writeFileSync(temp, JSON.stringify([...new Set(list)], null, 2), { mode: 0o600 })
+    fs.renameSync(temp, projectsFile)
+    return true
+  } catch {
+    try { fs.rmSync(temp, { force: true }) } catch {}
+    return false
+  }
 })
 
 ipcMain.handle('stop', () => {
+  if (!active || stopped) return false
   stopped = true
-  running.forEach((p) => p.kill())
-  say('boss', 'step', 'stop')
+  say('boss', 'step', 'stopping')
+  running.forEach((run) => run.stop())
+  if (captureWindow && !captureWindow.isDestroyed()) captureWindow.destroy()
+  return true
 })
 
-ipcMain.handle('start', async (e, { folder, request, page, maxFix }) => {
-  stopped = false
-  for (const who of ['claude', 'codex', 'gemini']) say(who, 'state', 'idle')
+const agents = ['claude', 'codex', 'gemini']
 
+ipcMain.handle('start', async (e, payload) => {
+  if (active) return { ok: false, error: 'ほかの作業が終わってからスタートしてね' }
+  const { folder, request, page = '', maxFix = settings.maxFix, agent } = payload || {}
+  try {
+    if (!validFolder(folder) || !fs.statSync(folder).isDirectory()) throw new Error()
+  } catch {
+    return { ok: false, error: '開発フォルダが見つからないよ。選び直してね' }
+  }
+  if (typeof request !== 'string' || !request.trim() || request.includes('\0') ||
+      typeof page !== 'string' || page.includes('\0') || (agent !== undefined && !agents.includes(agent)) ||
+      (!agent && (!Number.isInteger(maxFix) || maxFix < 0 || maxFix > 3))) {
+    return { ok: false, error: '依頼の内容や設定を確認してね' }
+  }
+
+  active = true
+  stopped = false
+  let step = 'error'
+  try {
+    for (const who of agent ? [agent] : agents) say(who, 'state', 'idle')
+    step = agent ? await runSingle(agent, folder, request, page) : await runTeam(folder, request, page, maxFix)
+  } catch (e) {
+    if (!stopped) {
+      if (agent) showFail(agent, e.message)
+      say('boss', 'step', 'error')
+      return { ok: false, step: 'error', error: e.message }
+    }
+  } finally {
+    active = false
+  }
+  if (stopped) {
+    for (const who of agent ? [agent] : agents) say(who, 'state', 'idle')
+    step = 'stop'
+  }
+  say('boss', 'step', step)
+  return { ok: step === 'single-finish' || step === 'finish' || step === 'half', step }
+})
+
+async function runSingle(agent, folder, request, page) {
+  say('boss', 'step', 'single')
+  if (agent === 'gemini') say(agent, 'state', 'work')
+  const shot = agent === 'gemini' ? await takeShot(folder, page) : null
+  if (stopped) return 'stop'
+  const prompt = settings.singlePrompt(request, shot)
+  let result
+  if (agent === 'claude') result = await askClaude(folder, prompt, false)
+  if (agent === 'codex') result = await askCodex(folder, prompt, true)
+  if (agent === 'gemini') result = await askGemini(folder, prompt, true)
+  return result.ok ? 'single-finish' : 'error'
+}
+
+async function runTeam(folder, request, page, maxFix) {
   // 1. Claudeが実装
   say('boss', 'step', 'build')
   let claude = await askClaude(folder, settings.claudePrompt(request), false)
-  if (stopped) return
-  if (!claude.ok) return say('boss', 'step', 'error')
+  if (stopped) return 'stop'
+  if (!claude.ok) return 'error'
 
   for (let round = 0; round <= maxFix; round++) {
     // 2. CodexとGeminiが同時にレビュー
     say('boss', 'step', 'review')
     say('claude', 'state', 'wait')
     const shot = await takeShot(folder, page)
-    const [codex, gemini] = await Promise.all([
+    if (stopped) return 'stop'
+    const [codeRun, screenRun] = await Promise.allSettled([
       askCodex(folder, settings.codexPrompt(request, claude.text)),
       askGemini(folder, settings.geminiPrompt(request, claude.text, shot)),
     ])
-    if (stopped) return
+    if (stopped) return 'stop'
+    if (codeRun.status === 'rejected') showFail('codex', codeRun.reason.message)
+    if (screenRun.status === 'rejected') showFail('gemini', screenRun.reason.message)
+    const codex = codeRun.value || { ok: false }
+    const gemini = screenRun.value || { ok: false }
     say('claude', 'state', 'done')
 
     // 2人とも失敗したら止める
-    if (!codex.ok && !gemini.ok) return say('boss', 'step', 'error')
+    if (!codex.ok && !gemini.ok) return 'error'
 
     if (codex.ok) say('codex', 'verdict', needFix(codex.text) ? 'fix' : 'ok')
     if (gemini.ok) say('gemini', 'verdict', needFix(gemini.text) ? 'fix' : 'ok')
 
     if (!needFix(codex.text) && !needFix(gemini.text)) {
       // 片方が失敗していたら「一部だけ」と伝える
-      say('boss', 'step', codex.ok && gemini.ok ? 'finish' : 'half')
-      return
+      return codex.ok && gemini.ok ? 'finish' : 'half'
     }
-    if (round === maxFix) return say('boss', 'step', 'limit')
+    if (round === maxFix) return 'limit'
 
     // 3. Claudeが修正
     say('boss', 'step', 'fix')
     say('boss', 'round', round + 1)
     claude = await askClaude(folder, settings.fixPrompt(request, codex.text || '（失敗）', gemini.text || '（失敗）'), true)
-    if (stopped) return
-    if (!claude.ok) return say('boss', 'step', 'error')
+    if (stopped) return 'stop'
+    if (!claude.ok) return 'error'
   }
-})
+}
 
 // ===== 設定画面 =====
 ipcMain.handle('get-settings', () => {

@@ -14,7 +14,7 @@
 body {
   height: 100vh;
   display: grid;
-  grid-template-rows: 52px 1fr auto;
+  grid-template-rows: 52px minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
   font-family: -apple-system, "Hiragino Sans", sans-serif;
@@ -33,7 +33,7 @@ header {
   border-bottom: 1px solid var(--line);
   -webkit-app-region: drag;
 }
-header button { -webkit-app-region: no-drag; }
+header button { -webkit-app-region: no-drag; flex: none; }
 .logo { font-weight: 700; font-size: 15px; letter-spacing: .02em; }
 .logo span { color: var(--sub); font-weight: 400; margin-left: 8px; font-size: 12px; }
 .path { color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -183,10 +183,11 @@ button:disabled { opacity: .4; cursor: default; }
   font-size: 12px;
 }
 
-/* ----- まんなか ----- */
-main {
+/* ----- オフィス ----- */
+.project-view { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.workplace {
   display: grid;
-  grid-template-columns: 1fr 420px;
+  grid-template-columns: minmax(0, 1fr) 390px;
   min-height: 0;
 }
 
@@ -276,9 +277,7 @@ main {
 .cards {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-left: 1px solid var(--line);
+  padding: 0 12px;
   min-height: 0;
   overflow: hidden;
 }
@@ -330,7 +329,7 @@ main {
 .msg.log {
   font-family: ui-monospace, Menlo, monospace;
   font-size: 11px;
-  color: #5e6478;
+  color: #a1abc2;
 }
 .msg.answer {
   padding: 10px 12px;
@@ -411,3 +410,123 @@ input, select {
 }
 .u-bar i.unknown { background: repeating-linear-gradient(-45deg, #2b6e4a 0 6px, #24553b 6px 12px); }
 .u-row:last-of-type .u-reset { padding-right: 50px; }
+
+/* プロジェクト一覧 */
+.project-menu {
+  overflow-y: auto;
+  padding: clamp(28px, 5vw, 72px) clamp(28px, 6vw, 88px);
+  background: radial-gradient(ellipse at 85% 0%, #1b2539 0%, var(--bg) 65%);
+}
+.menu-head, .project-list, .menu-message { max-width: 1150px; margin-inline: auto; }
+.menu-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
+.menu-head h1 { font-size: 32px; margin-bottom: 8px; }
+.menu-head p { color: #aab3c9; line-height: 1.6; }
+.menu-message { color: #ffc395; margin-bottom: 14px; }
+.menu-message:empty { display: none; }
+.project-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.project-list:empty {
+  display: block;
+  padding: 52px 20px;
+  border: 1px dashed #3c465e;
+  border-radius: 16px;
+  text-align: center;
+  color: #aab3c9;
+}
+.project-list:empty::before { content: '開発フォルダを追加すると、ここに表示されるよ。'; }
+.project-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 20px;
+  background: linear-gradient(150deg, #1a2131, #12151d 70%);
+  border: 1px solid #2b3449;
+  border-radius: 16px;
+}
+.project-card.active-project { border-color: #ad725e; }
+.project-icon { position: relative; width: 42px; height: 42px; border-radius: 12px; background: #253148; }
+.project-icon::before {
+  content: '';
+  position: absolute;
+  inset: 16px 10px 12px;
+  border: 1.5px solid #b8cff8;
+  border-radius: 2px;
+}
+.project-icon::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 10px;
+  width: 9px;
+  height: 4px;
+  border: 1.5px solid #b8cff8;
+  border-bottom: 0;
+  border-radius: 2px 2px 0 0;
+}
+.project-info h2, .project-path, .project-work { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-info h2 { font-size: 19px; }
+.project-path { color: #9fa9c0; font-size: 11px; margin-top: 3px; }
+.project-state {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: #222a3b;
+  color: #b6c2d9;
+  font-size: 11px;
+}
+.active-project .project-state { color: #ffd1be; background: #412d2c; }
+.project-card[data-step="error"] .project-state { color: #ffb2b2; background: #412b34; }
+.project-work { grid-column: 1 / -1; color: #bfc8dc; min-height: 21px; }
+.project-open { grid-column: 1 / -1; justify-self: start; }
+.project-open span { padding-left: 10px; color: #a8bfe0; }
+
+/* エージェント詳細 */
+.inspector {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  border-left: 1px solid var(--line);
+  background: #0e121b;
+}
+.inspector-head { padding: 14px 12px 0; }
+.inspector-head h2 { font-size: 13px; margin-bottom: 9px; }
+.agent-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.agent-tab { position: relative; background: #171e2c; border: 1px solid #2b3447; padding: 6px; }
+.agent-tab[aria-pressed="true"] { border-color: var(--c); background: #252a38; }
+.agent-tab[data-state="work"]::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--c);
+}
+.agent-doing { padding: 8px 12px; color: #bfcae0; border-bottom: 1px solid var(--line); }
+.agent-doing:empty { display: none; }
+.log-head { padding: 8px 12px 0; display: flex; align-items: center; justify-content: space-between; }
+.log-head h3 { font-size: 12px; }
+.feed:empty::before { content: 'まだログはないよ。'; color: #a1abc2; }
+.agent-form { display: grid; gap: 6px; padding: 0 12px 10px; }
+.agent-form label { font-weight: 700; }
+.agent-form textarea { width: 100%; height: 50px; }
+.agent-form button { justify-self: end; padding: 5px 12px; }
+.tag-select {
+  pointer-events: auto;
+  padding: 5px 12px;
+  font-weight: 700;
+  color: #edf1f8;
+  background: #182132;
+  border: 1px solid #46536b;
+  border-radius: 999px;
+}
+.tag-select[aria-pressed="true"], .tag-select:hover { border-color: var(--c); }
+:where(button, .feed):focus-visible { outline: 2px solid #9ec8ff; outline-offset: 2px; }
+.status { max-width: calc(100% - 32px); }
+#office { display: grid; place-items: center; color: #c5cde0; }
+#office canvas { display: block; }
+.project-view.hidden, .card.hidden, .steps.hidden { display: none; }

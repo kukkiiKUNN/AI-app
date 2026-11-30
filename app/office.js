@@ -22,9 +22,10 @@ function box(w, h, d, m) {
 }
 
 export class Office {
-  constructor(holder, tagLayer) {
+  constructor(holder, tagLayer, onSelect = () => {}) {
     this.holder = holder
     this.tagLayer = tagLayer
+    this.onSelect = onSelect
     this.workers = {}
 
     this.scene = new THREE.Scene()
@@ -32,7 +33,7 @@ export class Office {
     this.scene.fog = new THREE.Fog(0x0b0d12, 16, 32)
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100)
-    this.camera.position.set(0, 5.6, 11.8)
+    this.camera.position.set(0.9, 5.8, 12.8)
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -42,17 +43,18 @@ export class Office {
     holder.appendChild(this.renderer.domElement)
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
-    this.controls.target.set(0, 1.7, 0)
+    this.controls.target.set(0, 1.6, 0)
     this.controls.enableDamping = true
     this.controls.enablePan = false
     this.controls.minDistance = 7
     this.controls.maxDistance = 18
     this.controls.maxPolarAngle = Math.PI * 0.46
-    this.controls.autoRotate = true
-    this.controls.autoRotateSpeed = 0.25
+    this.controls.minAzimuthAngle = -Math.PI / 2.5
+    this.controls.maxAzimuthAngle = Math.PI / 2.5
 
     this.makeRoom()
     for (const who in PEOPLE) this.workers[who] = this.makeWorker(who)
+    this.watchSeats()
 
     this.clock = new THREE.Clock()
     new ResizeObserver(() => this.resize()).observe(holder)
@@ -60,12 +62,50 @@ export class Office {
     this.loop()
   }
 
+  watchSeats() {
+    const canvas = this.renderer.domElement
+    const ray = new THREE.Raycaster()
+    const seats = Object.values(this.workers).map((worker) => worker.seatTarget)
+    const findSeat = (event) => {
+      const rect = canvas.getBoundingClientRect()
+      if (!rect.width || !rect.height) return null
+      ray.setFromCamera({
+        x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        y: 1 - ((event.clientY - rect.top) / rect.height) * 2,
+      }, this.camera)
+      return ray.intersectObjects(seats, false)[0]?.object.userData.who
+    }
+
+    let press = null
+    canvas.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || !event.isPrimary) {
+        press = null
+        return
+      }
+      press = { id: event.pointerId, x: event.clientX, y: event.clientY, who: findSeat(event) }
+    })
+    const moved = (event) => Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5
+    canvas.addEventListener('pointermove', (event) => {
+      if (press?.id === event.pointerId && moved(event)) press = null
+      canvas.style.cursor = event.buttons ? 'grabbing' : findSeat(event) ? 'pointer' : 'grab'
+    })
+    canvas.addEventListener('pointerup', (event) => {
+      const who = findSeat(event)
+      if (press?.id === event.pointerId && who && press.who === who && !moved(event)) {
+        this.onSelect(press.who)
+      }
+      press = null
+      canvas.style.cursor = who ? 'pointer' : 'grab'
+    })
+    canvas.addEventListener('pointercancel', () => { press = null })
+  }
+
   // ----- 部屋 -----
   makeRoom() {
     const s = this.scene
-    s.add(new THREE.HemisphereLight(0x8899ff, 0x221a14, 0.6))
+    s.add(new THREE.HemisphereLight(0xc3d7ff, 0x70584d, 1.1))
 
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6)
+    const sun = new THREE.DirectionalLight(0xffe8ce, 2)
     sun.position.set(4, 10, 6)
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
@@ -77,44 +117,42 @@ export class Office {
     s.add(sun)
 
     // 床
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64), mat(0x161922, { roughness: 0.9 }))
-    floor.rotation.x = -Math.PI / 2
-    floor.receiveShadow = true
+    const floor = box(15, 0.24, 9, mat(0x292b36, { roughness: 0.9 }))
+    floor.position.set(0, -0.12, 0.2)
     s.add(floor)
 
-    // 床の光るライン
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(6.8, 6.85, 96),
-      new THREE.MeshBasicMaterial({ color: 0x3a4170, transparent: true, opacity: 0.6 })
-    )
-    ring.rotation.x = -Math.PI / 2
-    ring.position.y = 0.01
-    s.add(ring)
-
     // 奥のかべと夜景の窓
-    const wall = box(22, 6, 0.3, mat(0x12141b))
-    wall.position.set(0, 3, -4.2)
+    const wall = box(15, 4.9, 0.3, mat(0x232938))
+    wall.position.set(0, 2.45, -4.2)
     s.add(wall)
-    for (let i = 0; i < 7; i++) {
+    const sill = box(14.9, 0.16, 0.28, mat(0x987359))
+    sill.position.set(0, 1.25, -3.99)
+    s.add(sill)
+    for (let i = 0; i < 6; i++) {
       const win = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.2, 3.2),
-        new THREE.MeshBasicMaterial({ color: 0x1b2440 })
+        new THREE.PlaneGeometry(2.25, 3.1),
+        new THREE.MeshBasicMaterial({ color: 0x23365c })
       )
-      win.position.set(-7.5 + i * 2.5, 3.2, -4.04)
+      win.position.set(-6.05 + i * 2.42, 2.88, -4.04)
       s.add(win)
-      // 窓の中の小さな明かり（ビルの灯り）
-      for (let k = 0; k < 6; k++) {
-        const dot = new THREE.Mesh(
-          new THREE.PlaneGeometry(0.12, 0.08),
-          new THREE.MeshBasicMaterial({ color: Math.random() > 0.5 ? 0xffd28a : 0x8fb3ff })
+      // オフィスの奥に見える街と窓の明かり
+      for (let k = 0; k < 3; k++) {
+        const height = 0.7 + ((i * 3 + k * 2) % 7) * 0.24
+        const x = win.position.x - 0.77 + k * 0.72
+        const building = box(0.61, height, 0.01, new THREE.MeshBasicMaterial({ color: 0x142139 }))
+        building.position.set(x, 1.33 + height / 2, -4.025)
+        s.add(building)
+        const windows = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.26, 0.055),
+          new THREE.MeshBasicMaterial({ color: (i + k) % 3 ? 0xe5af7d : 0x94b7e2 })
         )
-        dot.position.set(win.position.x + (Math.random() - 0.5) * 1.8, 2 + Math.random() * 2.2, -4.03)
-        s.add(dot)
+        windows.position.set(x, 1.33 + height * 0.74, -4.013)
+        s.add(windows)
       }
     }
 
     // 観葉植物
-    for (const x of [-7, 7]) {
+    for (const x of [-5.9, 5.9]) {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 20), mat(0xe8e2d6))
       pot.position.set(x, 0.3, -2.8)
       pot.castShadow = true
@@ -127,6 +165,36 @@ export class Office {
         s.add(leaf)
       }
     }
+
+    this.makeLounge()
+  }
+
+  makeLounge() {
+    const group = new THREE.Group()
+    group.position.set(3.3, 0, -3.05)
+    const cushion = mat(0x4d627c)
+    const wood = mat(0xb98b66)
+    const base = box(2.3, 0.32, 0.67, cushion)
+    base.position.y = 0.32
+    const back = box(2.22, 0.55, 0.15, cushion)
+    back.position.set(0, 0.65, -0.26)
+    const table = box(1.14, 0.11, 0.48, wood)
+    table.position.set(0, 0.31, 0.78)
+    const leg = box(0.38, 0.25, 0.36, wood)
+    leg.position.set(0, 0.125, 0.78)
+    group.add(base, back, table, leg)
+    this.scene.add(group)
+
+    for (const x of [-3.5, 0, 3.5]) {
+      const light = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.17, 0.42, 0.18, 24),
+        new THREE.MeshStandardMaterial({ color: 0xead0a7, emissive: 0xffc47d, emissiveIntensity: 0.45 })
+      )
+      light.position.set(x, 4.35, -1.25)
+      const cable = box(0.025, 0.38, 0.025, mat(0x60544d))
+      cable.position.set(x, 4.61, -1.25)
+      this.scene.add(light, cable)
+    }
   }
 
   // ----- 1人分（デスク＋キャラ） -----
@@ -138,6 +206,13 @@ export class Office {
     group.rotation.y = -info.x * 0.09   // 少し真ん中を向く
     this.scene.add(group)
 
+    // キャラとデスクの範囲を、3D画面のボタンにする
+    const seatTarget = new THREE.Mesh(new THREE.BoxGeometry(2.42, 2.5, 1.85))
+    seatTarget.position.set(0, 1.25, 0.05)
+    seatTarget.visible = false
+    seatTarget.userData.who = who
+    group.add(seatTarget)
+
     // 足元のカラーマット
     const rug = new THREE.Mesh(
       new THREE.CircleGeometry(1.8, 48),
@@ -148,9 +223,12 @@ export class Office {
     group.add(rug)
 
     // 机
-    const top = box(2.4, 0.1, 1.2, mat(0xd9cfbf, { roughness: 0.5 }))
+    const top = box(2.4, 0.1, 1.2, mat(0xd5ac88, { roughness: 0.5 }))
     top.position.set(0, 0.95, 0.35)
     group.add(top)
+    const stripe = box(2.26, 0.025, 0.024, mat(color, { emissive: color, emissiveIntensity: 0.22 }))
+    stripe.position.set(0, 0.935, 0.958)
+    group.add(stripe)
     for (const [lx, lz] of [[-1.1, -0.15], [1.1, -0.15], [-1.1, 0.85], [1.1, 0.85]]) {
       const leg = box(0.08, 0.9, 0.08, mat(0x2a2d36))
       leg.position.set(lx, 0.45, lz)
@@ -283,12 +361,16 @@ export class Office {
     const tag = document.createElement('div')
     tag.className = 'tag'
     tag.style.setProperty('--c', '#' + color.getHexString())
-    tag.innerHTML = `<div class="tag-bubble"></div><div class="tag-badge"></div>`
+    tag.innerHTML = `<div class="tag-bubble"></div><button type="button" class="tag-select" aria-pressed="false"></button><div class="tag-badge"></div>`
+    const button = tag.querySelector('button')
+    button.textContent = info.name
+    button.setAttribute('aria-label', `${info.name}、${STATE_TEXT.idle}。状態とログを開く`)
+    button.addEventListener('click', () => this.onSelect(who))
     this.tagLayer.appendChild(tag)
 
     const worker = {
-      who, info, color, group, body, head, arms, eyes, glow, screen, gem,
-      canvas, texture, tag, state: 'idle', since: 0, doing: '', verdict: null,
+      info, color, seatTarget, stripe, body, head, arms, eyes, glow, screen, gem,
+      canvas, texture, tag, button, state: 'idle', since: 0, doing: '', verdict: null,
     }
     this.drawBoard(worker)
     return worker
@@ -321,10 +403,18 @@ export class Office {
   }
 
   // ----- 外から呼ぶもの -----
+  setSelected(who) {
+    for (const [key, worker] of Object.entries(this.workers)) {
+      worker.button.setAttribute('aria-pressed', String(key === who))
+      worker.stripe.material.emissiveIntensity = key === who ? 1.3 : 0.22
+    }
+  }
+
   setState(who, state) {
     const w = this.workers[who]
     if (!w) return
     w.state = state
+    w.button.setAttribute('aria-label', `${w.info.name}、${STATE_TEXT[state]}。状態とログを開く`)
     w.since = this.clock.getElapsedTime()
     if (state === 'work') w.verdict = null
     if (state !== 'work') w.doing = state === 'done' ? 'できた！' : ''
@@ -341,17 +431,21 @@ export class Office {
 
   resize() {
     const { clientWidth: w, clientHeight: h } = this.holder
+    this.visible = Boolean(w && h)
     if (!w || !h) return
     this.renderer.setSize(w, h)
     this.camera.aspect = w / h
+    this.camera.zoom = Math.min(1, this.camera.aspect / 1.23)
     this.camera.updateProjectionMatrix()
   }
 
   // ----- 毎フレームのアニメーション -----
   loop() {
     requestAnimationFrame(() => this.loop())
+    if (!this.visible || document.hidden) return
     const t = this.clock.getElapsedTime()
     this.controls.update()
+    this.camera.updateMatrixWorld()
 
     for (const who in this.workers) {
       const w = this.workers[who]
@@ -423,6 +517,7 @@ export class Office {
     p.project(this.camera)
     const x = (p.x * 0.5 + 0.5) * this.holder.clientWidth
     const y = (-p.y * 0.5 + 0.5) * this.holder.clientHeight
+    w.button.tabIndex = p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1 ? -1 : 0
     w.tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`
 
     const bubble = w.tag.firstChild
