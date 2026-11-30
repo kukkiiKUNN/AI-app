@@ -1161,7 +1161,7 @@ function addNote(n) {
   if (!document.hasFocus()) {
     try {
       const pop = new Notification(noteTitle(n), { body: (projectName(n.folder) + '\n' + (n.detail || '')).trim() })
-      pop.onclick = () => { window.focus?.(); jumpTo(n) }
+      pop.onclick = () => { window.api.showWindow(); jumpTo(n) }
     } catch {}
   }
 }

@@ -2,6 +2,13 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.11.0-beta（Claude）
+- **バックグラウンドで動くように**
+  - 窓の×で閉じても、アプリは終了しないで裏で作業を続ける（窓を隠すだけ。`win.on('close')`）。Dockのアイコンを押すと、そのままの画面で戻れる（`app.on('activate')`）
+  - 作業中に ⌘Q などで終了しようとしたら「裏で続ける / 止めて終了」を聞く（`before-quit`）。作業していないときはそのまま終了
+  - 作業中は `powerSaveBlocker('prevent-app-suspension')` で、Macがアプリを眠らせないようにする（画面が消えるのは止めない）
+  - Macの通知を押すと、隠れている窓も出てくる（`show-window`）
+
 ## 2026-11-30 v0.10.1-beta（Claude）
 - **修正：起動して数秒でアプリが落ちる**（macOS 27.3 / Electron 45.5.0、EXC_BREAKPOINT、ThreadPoolForegroundWorker の中で NSImage / UniformTypeIdentifiers）
   - 原因は v0.9.0-beta で入れた `app.getFileIcon`（アカウントのアイコン）。**`app.getFileIcon` は使わないこと**

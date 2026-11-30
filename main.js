@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker } = require('electron')
 const { spawn, execSync } = require('child_process')
 const { randomUUID } = require('crypto')
 const path = require('path')
@@ -141,9 +141,55 @@ app.whenReady().then(() => {
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   })
   win.loadFile(path.join(__dirname, 'app', 'index.html'))
+  // ×で閉じても、アプリは裏で動き続ける（Dockのアイコンでまた開ける）
+  win.on('close', (e) => {
+    if (quitting) return
+    e.preventDefault()
+    win.hide()
+  })
 })
-app.on('window-all-closed', () => app.quit())
-app.on('before-quit', () => running.forEach((run) => run.stop('SIGKILL')))
+
+// ===== バックグラウンド =====
+let quitting = false   // 本当に終了するときだけ true
+let awake = null       // 作業中にMacがアプリを眠らせないようにする番号
+
+function showWindow() {
+  if (!win || win.isDestroyed()) return
+  win.show()
+  win.focus()
+}
+app.on('activate', showWindow)   // Dockのアイコンを押したとき
+ipcMain.handle('show-window', showWindow)
+
+app.on('window-all-closed', () => {})   // 窓がなくても終了しない
+app.on('before-quit', (e) => {
+  if (!quitting && active) {
+    // 作業中に終了しようとしたら聞く
+    const pick = dialog.showMessageBoxSync({
+      type: 'question',
+      message: 'まだAIが作業中だよ',
+      detail: '終了すると作業が止まるよ。裏で続けることもできるよ（Dockのアイコンでいつでも戻れる）',
+      buttons: ['裏で続ける', '止めて終了'],
+      defaultId: 0,
+      cancelId: 0,
+    })
+    if (pick === 0) {
+      e.preventDefault()
+      if (win && !win.isDestroyed()) win.hide()
+      return
+    }
+  }
+  quitting = true
+  running.forEach((run) => run.stop('SIGKILL'))
+})
+
+function keepAwake(on) {
+  if (on && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension')
+  if (!on && awake !== null) {
+    powerSaveBlocker.stop(awake)
+    awake = null
+  }
+}
 
 // 画面にメッセージを送る
 function say(who, type, data) {
@@ -1013,6 +1059,7 @@ ipcMain.handle('start', async (e, payload) => {
   active = true
   activeFolder = folder
   stopped = false
+  keepAwake(true)
   // このプロジェクトだけのモデル・使用量
   override = {}
   for (const key of MODEL_KEYS) {
@@ -1035,6 +1082,7 @@ ipcMain.handle('start', async (e, payload) => {
   } finally {
     denyAllWaiting()
     active = false
+    keepAwake(false)
     override = {}
   }
   if (stopped) {
