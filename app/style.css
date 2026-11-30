@@ -892,12 +892,6 @@ footer textarea::placeholder { color: #8a94ab; }
 .set-sec { max-width: 760px; }
 .set-sec h1 { font: 700 34px/1.2 var(--round); }
 .set-lead { margin: 8px 0 26px; color: var(--night-sub); font-size: 14px; line-height: 1.7; }
-.set-close {
-  position: fixed; top: 70px; right: 18px; z-index: 2; width: 36px; height: 36px; padding: 0;
-  display: grid; place-items: center; background: transparent; border: 0; border-radius: 10px; color: var(--night-text);
-}
-.set-close:hover { background: var(--night-2); }
-.set-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 
 /* 小見出し */
 .set-sub { display: flex; align-items: center; gap: 8px; margin: 26px 0 0; padding-bottom: 12px; border-bottom: 1px solid var(--night-line); font: 700 15px var(--round); }

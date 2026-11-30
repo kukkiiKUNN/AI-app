@@ -925,7 +925,7 @@ function openSettings() {
   checkAccounts()
   renderSetUsage()
   markSide()
-  $('setClose').focus()
+  $('setSearch').focus()
 }
 function closeSettings() {
   $('setBox').classList.add('hidden')
@@ -957,7 +957,6 @@ function markSide() {
 }
 new MutationObserver(markSide).observe($('projectMenu'), { attributes: true, attributeFilter: ['class'] })
 markSide()
-$('setClose').onclick = closeSettings
 $('projectMenuBtn').addEventListener('click', closeSettings)   // 上のバーの「← プロジェクト一覧」でも閉じる
 
 // 変えたらすぐ保存（保存ボタンはなし）
