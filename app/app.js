@@ -737,14 +737,42 @@ checkUpdate(false)
 const NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
 const CMDS = { claude: 'claude', codex: 'codex', gemini: 'agy（Antigravity CLI）' }
 
-function openTab(name) {
-  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('on', t.dataset.tab === name))
-  for (const page of ['account', 'work', 'appearance']) {
-    $('tab-' + page).classList.toggle('hidden', name !== page)
-  }
-  $('setSave').classList.toggle('hidden', name === 'account')
+// 設定は画面いっぱいのページ。左の項目を押すと、右に中身が出る
+const OLD_TABS = { account: 'ai', work: 'permission', appearance: 'look' }   // 前のタブの名前
+let setSection = 'account'
+
+function openSection(name) {
+  setSection = name
+  document.querySelectorAll('.set-nav-item').forEach((b) => {
+    if (b.dataset.sec === name) b.setAttribute('aria-current', 'page')
+    else b.removeAttribute('aria-current')
+  })
+  document.querySelectorAll('.set-sec').forEach((sec) => sec.classList.toggle('hidden', sec.dataset.sec !== name))
+  document.querySelector('.set-main').scrollTop = 0
 }
-document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => openTab(t.dataset.tab)))
+const openTab = (name) => openSection(OLD_TABS[name] || name)   // 前のタブの名前で呼ばれたとき
+document.querySelectorAll('.set-nav-item').forEach((b) => (b.onclick = () => openSection(b.dataset.sec)))
+
+// 検索：項目の名前か、中に書いてある言葉で絞りこむ
+$('setSearch').oninput = () => {
+  const word = $('setSearch').value.trim().toLowerCase()
+  let first = null
+  document.querySelectorAll('.set-nav-item').forEach((b) => {
+    const sec = document.querySelector(`.set-sec[data-sec="${b.dataset.sec}"]`)
+    const text = (b.dataset.words + ' ' + sec.textContent).toLowerCase()
+    const hit = !word || text.includes(word)
+    b.classList.toggle('hidden', !hit)
+    if (hit && !first) first = b.dataset.sec
+  })
+  document.querySelectorAll('.set-group').forEach((g) => {
+    let next = g.nextElementSibling, any = false
+    while (next && !next.classList.contains('set-group')) { if (!next.classList.contains('hidden')) any = true; next = next.nextElementSibling }
+    g.classList.toggle('hidden', !any)
+  })
+  $('setNoHit').classList.toggle('hidden', Boolean(first))
+  const now = document.querySelector(`.set-nav-item[data-sec="${setSection}"]`)
+  if (first && now.classList.contains('hidden')) openSection(first)
+}
 
 // アカウントの行を作る
 for (const who of ['claude', 'codex', 'gemini']) {
@@ -788,7 +816,7 @@ async function whyMissing(row) {
   const w = await window.api.whereNode()
   row.querySelector('.result').textContent =
     `node: ${w.node || '見つからない'}\n` +
-    'インストール済みなのに見つからないときは、ターミナルで which と打って、出てきた場所を 設定 → 動き方 の「コマンドの場所」に貼ってね'
+    'インストール済みなのに見つからないときは、ターミナルで which と打って、出てきた場所を 設定 → AIの連携 の「コマンドの場所」に貼ってね'
 }
 
 async function checkAccounts() {
@@ -889,10 +917,24 @@ async function loadSettings() {
 function openSettings() {
   $('setBox').classList.remove('hidden')
   $('saveMsg').textContent = ''
-  openTab('account')
-  loadSettings().catch(() => { $('saveMsg').textContent = '設定を読み込めなかったよ。' })
+  $('setSearch').value = ''
+  $('setSearch').oninput()
+  openSection('account')
+  $('setVersion').textContent = verText(myVersion)
+  loadSettings().catch(() => showSaved('設定を読み込めなかったよ', true))
   checkAccounts()
+  renderSetUsage()
+  $('setClose').focus()
 }
+function closeSettings() {
+  $('setBox').classList.add('hidden')
+}
+$('setUpdate').onclick = () => checkUpdate(true)
+document.addEventListener('keydown', (event) => {
+  // Esc で閉じる（ほかの小窓が上に出ているときは、そっちが先）
+  if (event.key !== 'Escape' || $('setBox').classList.contains('hidden') || !$('upBox').classList.contains('hidden')) return
+  closeSettings()
+})
 $('recheckBtn').onclick = checkAccounts
 
 // ===== 左メニューの中身 =====
@@ -911,31 +953,45 @@ function markSide() {
 }
 new MutationObserver(markSide).observe($('projectMenu'), { attributes: true, attributeFilter: ['class'] })
 markSide()
-$('setClose').onclick = () => $('setBox').classList.add('hidden')
+$('setClose').onclick = closeSettings
 
-$('setSave').onclick = async () => {
+// 変えたらすぐ保存（保存ボタンはなし）
+let saveTimer = null
+function showSaved(text, bad = false) {
+  const toast = $('saveMsg')
+  toast.textContent = text
+  toast.classList.toggle('bad', bad)
+  toast.classList.add('show')
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => toast.classList.remove('show'), bad ? 4000 : 1600)
+}
+
+async function saveAll() {
   const values = {}
   document.querySelectorAll('[data-key]').forEach((el) => {
     values[el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value.trim()
   })
   values.fixMailKey = $('fixMailKey').value.trim()
-  $('setSave').disabled = true
   try {
     const saved = await window.api.saveSettings(values)
-    if (!saved) throw new Error('保存できませんでした')
-    $('fixMailKey').value = ''
-    $('fixMailKey').placeholder = values.fixMailFrom ? '登録済み（変更するときだけ入力）' : ''
+    if (!saved) throw new Error('保存できなかったよ')
+    if (values.fixMailKey) {
+      $('fixMailKey').value = ''
+      $('fixMailKey').placeholder = '登録済み（変更するときだけ入力）'
+    }
     delete values.fixMailKey
     applySettings(values)
     $('maxFix').value = String(values.maxFix)
-    $('saveMsg').textContent = '✅ 保存したよ'
+    showSaved('保存したよ')
     checkUpdate(false)
   } catch (error) {
-    $('saveMsg').textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-  } finally {
-    $('setSave').disabled = false
+    showSaved(error.message.replace(/^Error invoking remote method '[^']+': Error: /, ''), true)
   }
 }
+$('setBox').addEventListener('change', (event) => {
+  if (event.target.matches('[data-key], #fixMailKey')) saveAll()
+})
+
 loadSettings().then((s) => {
   if (s.maxFix !== undefined) $('maxFix').value = String(Math.min(3, s.maxFix))
 }).catch(console.warn)
@@ -979,6 +1035,7 @@ let lastUsage = null
 function showUsage(data) {
   if (data) lastUsage = data
   if (!lastUsage) return
+  renderSetUsage()
   for (const who of ['claude', 'codex', 'gemini']) {
     const box = cards[who].usage
     const list = lastUsage[who] || {}
@@ -1009,6 +1066,37 @@ function showUsage(data) {
       if (project) addMsg(project, who, 'answer', `ターミナルを開いたよ。${DETAIL_HINT[who]}`)
     }
   }
+}
+
+// 設定の「使用状況」：AIごとに、メーターを大きく
+function renderSetUsage() {
+  const box = $('setUsage')
+  box.innerHTML = ['claude', 'codex', 'gemini'].map((who) => {
+    const color = '#' + PEOPLE[who].color.toString(16).padStart(6, '0')
+    return `<div class="set-u" style="--c:${color}">
+      <h3 class="set-sub"><span class="dot"></span>${NAMES[who]}<button class="set-btn" data-more="${who}">詳しく見る</button></h3>
+      <div class="set-u-list" data-who="${who}"></div>
+      <p class="set-note">${DETAIL_HINT[who]}</p>
+    </div>`
+  }).join('')
+  for (const who of ['claude', 'codex', 'gemini']) {
+    const list = lastUsage?.[who] || {}
+    const rows = Object.entries(list).map(([name, w]) => {
+      const done = w.resetAt && w.resetAt < Date.now()
+      let left = w.used == null ? null : Math.max(0, Math.round(100 - w.used))
+      let label
+      if (done) { left = 100; label = 'リセット済み' }
+      else if (left != null) label = `残り ${left}%`
+      else if (w.status === 'rejected') { left = 0; label = '上限に達した' }
+      else if (w.status === 'allowed_warning') label = 'もうすぐ上限'
+      else label = 'まだ大丈夫'
+      const tone = left == null ? (w.status === 'allowed_warning' ? 'mid' : 'unknown') : left < 15 ? 'low' : left < 40 ? 'mid' : 'ok'
+      return `<div class="srow"><div class="srow-text"><b>${WINDOW_NAMES[name] || name}</b><small>${done ? '' : resetText(w.resetAt) || 'リセットの時間はわからないよ'}</small></div>
+        <div class="srow-ctl set-meter"><span class="u-bar"><i class="${tone}" style="width:${left == null ? 100 : left}%"></i></span><b>${label}</b></div></div>`
+    }).join('')
+    box.querySelector(`[data-who="${who}"]`).innerHTML = rows || `<div class="srow"><div class="srow-text"><small>${EMPTY_TEXT[who]}</small></div></div>`
+  }
+  box.querySelectorAll('[data-more]').forEach((b) => (b.onclick = () => window.api.openTerminal(b.dataset.more, 'usage')))
 }
 
 async function refreshUsage() {
