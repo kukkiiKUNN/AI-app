@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('api', {
   getProjects: ask('get-projects'),
   saveProjects: ask('save-projects'),
   createProject: ask('create-project'),
+  deleteProject: ask('delete-project'),
+  projectMadeByApp: ask('project-made-by-app'),
   projectsHome: ask('projects-home'),
   start: ask('start'),
   stop: ask('stop'),

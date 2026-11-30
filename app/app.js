@@ -44,6 +44,11 @@ function planRoles(selected, team = {}) {
   const here = AGENTS.filter((who) => (team[who] ?? 1) > 0)
   const plan = {}
   const used = new Set()
+  // 1人だけなら、そのAIが全部やる
+  if (here.length === 1) {
+    const rest = AGENTS.filter((who) => who !== here[0])
+    return { roles: { build: here[0], review: rest[0], visual: rest[1] }, skip: [], solo: here[0] }
+  }
   for (const role of order) {
     const free = here.filter((who) => !used.has(who))
     if (!free.length) break
@@ -65,6 +70,11 @@ function projectRoles(project) {
   return project === active && project.runRoles ? project.runRoles : planRoles(roles, project?.team).roles
 }
 
+// 1人で全部やるAI（いなければ null）
+function soloOf(project) {
+  return project === active && project.runRoles ? project.runSolo || null : planRoles(roles, project?.team).solo || null
+}
+
 // このプロジェクトで使わない担当（build / review / visual）
 function skipRoles(project) {
   return project === active && project.runSkip ? project.runSkip : planRoles(roles, project?.team).skip
@@ -80,6 +90,7 @@ function statusText(project) {
   const builder = PEOPLE[team.build].name
   if (project.step === 'build') return builder + 'が実装しています'
   if (project.step === 'review') {
+    if (soloOf(project)) return PEOPLE[soloOf(project)].name + 'がレビューと画面チェックをしています'
     const skip = skipRoles(project)
     const names = ['review', 'visual'].filter((r) => !skip.includes(r)).map((r) => PEOPLE[team[r]].name)
     return names.join('と') + 'がレビューしています'
@@ -139,6 +150,7 @@ function addProject(folder) {
     <div class="project-actions">
       <button class="ghost project-open">プロジェクト詳細 <span aria-hidden="true">→</span></button>
       <button class="project-complete"></button>
+      <button class="ghost project-delete" title="プロジェクトを削除">🗑</button>
     </div>`
   makeProjectProgress(entry)
   entry.querySelector('h2').textContent = project.name
@@ -156,6 +168,7 @@ function addProject(folder) {
     $('menuMessage').textContent = saved ? '' : '完成状態を保存できなかったよ。'
     renderSummary(project)
   }
+  entry.querySelector('.project-delete').onclick = () => askDelete(project)
   project.entry = entry
   project.team = { claude: 1, codex: 1, gemini: 1 }
   window.api.getProjectSettings(folder).then((s) => {
@@ -309,7 +322,8 @@ function renderAgent(who) {
   c.tab.dataset.state = person.state
   c.chip.textContent = STATE_TEXT[person.state]
   const role = Object.keys(ROLE_KEYS).find((role) => projectRoles(current)[role] === who)
-  c.job.textContent = !inTeam(current, who) ? 'このプロジェクトでは使わない'
+  c.job.textContent = soloOf(current) === who ? '実装・レビュー・画面チェック 担当'
+    : !inTeam(current, who) ? 'このプロジェクトでは使わない'
     : skipRoles(current).includes(role) ? '担当なし' : ROLE_LABELS[role] + ' 担当'
   c.tab.classList.toggle('hidden', !inTeam(current, who))
   c.doing.textContent = person.state === 'work' || person.state === 'error' ? person.doing : ''
@@ -378,6 +392,7 @@ window.api.onMessage(({ who, type, data }) => {
     if (type === 'roles') {
       project.runRoles = readRoles(data)
       project.runSkip = (data.skip || []).map((key) => key.replace('Agent', ''))
+      project.runSolo = data.solo || null
       if (project === current) renderAppearance()
       renderSummary(project)
     }
@@ -1036,3 +1051,46 @@ $('projSave').onclick = async () => {
   }
 }
 $('projName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('projSave').click() })
+
+
+// ===== プロジェクトの削除 =====
+let deleting = null
+
+async function askDelete(project) {
+  if (project === active) {
+    $('menuMessage').textContent = '作業中のプロジェクトは消せないよ。終わってからにしてね。'
+    return
+  }
+  deleting = project
+  const mine = await window.api.projectMadeByApp(project.folder)
+  $('delTitle').textContent = `「${project.name}」を削除する？`
+  $('delText').textContent = mine
+    ? 'このプロジェクトはアプリで新しく作ったものだから、フォルダの中身もまとめてゴミ箱に入れるよ。\n（ゴミ箱を空にするまでは、Finder から戻せるよ）'
+    : 'このプロジェクトは既存のフォルダだから、一覧から外すだけだよ。\nフォルダとファイルはそのまま残るよ。'
+  $('delPath').textContent = project.folder
+  $('delGo').textContent = mine ? 'ファイルごと削除' : '一覧から外す'
+  $('delMsg').textContent = ''
+  $('delBox').classList.remove('hidden')
+  $('delCancel').focus()
+}
+
+$('delCancel').onclick = () => $('delBox').classList.add('hidden')
+$('delGo').onclick = async () => {
+  const project = deleting
+  if (!project) return
+  $('delGo').disabled = true
+  try {
+    const r = await window.api.deleteProject(project.folder)
+    if (!r.ok) throw new Error(r.error)
+    project.entry.remove()
+    projects.delete(project.folder)
+    try { localStorage.removeItem('ai-team-project:' + project.folder) } catch {}
+    $('delBox').classList.add('hidden')
+    $('menuMessage').textContent = r.trashed ? `「${project.name}」をゴミ箱に入れたよ。` : `「${project.name}」を一覧から外したよ（ファイルは残ってるよ）。`
+  } catch (error) {
+    $('delMsg').textContent = '❌ ' + error.message
+  } finally {
+    $('delGo').disabled = false
+    deleting = null
+  }
+}

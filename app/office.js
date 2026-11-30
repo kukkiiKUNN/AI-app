@@ -326,7 +326,7 @@ export class Office {
     g.fillText(w.info.name, 40, 100)
     g.fillStyle = '#9aa0b4'
     g.font = '32px -apple-system, "Hiragino Sans", sans-serif'
-    g.fillText(SEATS[w.role].job + ' 担当', 40, 150)
+    g.fillText((w.soloJob || SEATS[w.role].job) + ' 担当', 40, 150)
 
     g.fillStyle = w.state === 'error' ? '#ff6b6b' : c
     g.font = 'bold 36px -apple-system, "Hiragino Sans", sans-serif'
@@ -378,12 +378,15 @@ export class Office {
       h.tag.remove()
     }
     this.helpers = []
-    // 0人のAIは席ごと消す
+    // 0人のAIは席ごと消す。1人だけなら、その人が全部の担当
+    const present = Object.keys(PEOPLE).filter((who) => (this.team[who] ?? 1) > 0)
     for (const who in PEOPLE) {
       const w = this.workers[who]
-      const here = (this.team[who] ?? 1) > 0
+      const here = present.includes(who)
       w.group.visible = here
       w.tag.classList.toggle('gone', !here)
+      w.soloJob = present.length === 1 && here ? '実装・レビュー・画面' : ''
+      if (w.canvas) this.drawBoard(w)
     }
     for (const who in PEOPLE) {
       const extra = Math.min(2, Math.max(0, (this.team[who] ?? 1) - 1))

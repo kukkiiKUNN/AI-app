@@ -126,6 +126,7 @@ let win
 let running = []    // 今動いているAI
 let stopped = false
 let active = false
+let activeFolder = ''
 let captureWindow
 
 app.whenReady().then(() => {
@@ -385,6 +386,12 @@ function teamPlan(roles, team) {
   const here = agents.filter((who) => team[who] > 0)
   const plan = {}
   const used = new Set()
+  // 1人だけなら、そのAIが実装もレビューも画面チェックも全部やる（solo）
+  if (here.length === 1) {
+    const solo = here[0]
+    const rest = agents.filter((who) => who !== solo)
+    return { roles: { buildAgent: solo, reviewAgent: rest[0], visualAgent: rest[1] }, skip: [], solo }
+  }
   for (const role of order) {
     const free = here.filter((who) => !used.has(who))
     if (!free.length) break
@@ -532,14 +539,17 @@ function geminiMode(edit) {
 }
 
 // ===== Claude =====
-async function askClaude(folder, prompt, again, edit = null) {
+async function askClaude(folder, prompt, again, edit = null, resume = '') {
   const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...claudeArgs(edit)]
   if (opt('claudeModel')) args.push('--model', opt('claudeModel'))
   if (opt('claudeEffort')) args.push('--effort', opt('claudeEffort'))
-  if (again) args.push('--continue')   // 前回の続きとして話す
+  // 修正のときは、実装したときの会話の続きにする（会話IDがなければフォルダの最新の会話）
+  if (resume) args.push('--resume', resume)
+  else if (again) args.push('--continue')
 
   let answer = ''
   let claudeError = ''
+  let session = ''
   const r = await run('claude', cmdFor('claude'), args, folder, (line) => {
     let ev
     try { ev = JSON.parse(line) } catch { return say('claude', 'log', line) }
@@ -551,6 +561,7 @@ async function askClaude(folder, prompt, again, edit = null) {
         if (part.type === 'tool_use') say('claude', 'doing', (ev.parent_tool_use_id ? '助っ人: ' : '') + toolText(part))
       }
     }
+    if (ev.session_id) session = ev.session_id   // この会話のID（修正のときに使う）
     if (ev.type === 'rate_limit_event') saveClaudeLimit(ev.rate_limit_info)
     if (ev.type === 'result') {
       answer = ev.result || ''
@@ -565,7 +576,7 @@ async function askClaude(folder, prompt, again, edit = null) {
   }
   say('claude', 'answer', answer || '（返事がなかったよ）')
   say('claude', 'state', 'done')
-  return { ok: true, text: answer }
+  return { ok: true, text: answer, session }
 }
 
 // ===== Codex =====
@@ -741,6 +752,44 @@ ipcMain.handle('create-project', async (e, name) => {
 
 ipcMain.handle('projects-home', () => projectsHome)
 
+// プロジェクトを消す
+// ~/AI Team Projects の中に作ったものはフォルダもゴミ箱へ。既存のフォルダは一覧から外すだけ
+function madeByApp(folder) {
+  try {
+    const home2 = fs.realpathSync(projectsHome)
+    const real = fs.realpathSync(folder)
+    return real !== home2 && real.startsWith(home2 + path.sep)
+  } catch {
+    return false
+  }
+}
+
+ipcMain.handle('project-made-by-app', (e, folder) => validFolder(folder) && madeByApp(folder))
+
+ipcMain.handle('delete-project', async (e, folder) => {
+  if (!validFolder(folder)) return { ok: false, error: 'フォルダがおかしいよ' }
+  if (active && activeFolder === folder) return { ok: false, error: '作業中のプロジェクトは消せないよ。終わってからにしてね' }
+  let trashed = false
+  if (madeByApp(folder)) {
+    try {
+      await shell.trashItem(folder)   // 完全には消さず、ゴミ箱に入れる
+      trashed = true
+    } catch (err) {
+      return { ok: false, error: 'フォルダをゴミ箱に入れられなかったよ: ' + err.message }
+    }
+  }
+  // 一覧と設定から外す
+  try {
+    const list = JSON.parse(fs.readFileSync(projectsFile, 'utf8'))
+    if (Array.isArray(list)) writeJson(projectsFile, list.filter((f) => f !== folder))
+  } catch {}
+  if (projectSets[folder]) {
+    delete projectSets[folder]
+    writeJson(projectSetFile, projectSets)
+  }
+  return { ok: true, trashed }
+})
+
 ipcMain.handle('stop', () => {
   if (!active || stopped) return false
   stopped = true
@@ -770,6 +819,7 @@ ipcMain.handle('start', async (e, payload) => {
   }
 
   active = true
+  activeFolder = folder
   stopped = false
   // このプロジェクトだけのモデル・使用量
   override = {}
@@ -781,9 +831,9 @@ ipcMain.handle('start', async (e, payload) => {
     for (const who of agent ? [agent] : agents) say(who, 'state', 'idle')
     const plan = teamPlan(teamRoles(settings), team)
     const roles = plan.roles
-    if (!agent) say('boss', 'roles', { ...roles, skip: plan.skip })
-    step = agent ? await runSingle(agent, folder, request, page, roles.visualAgent)
-      : await runTeam(folder, request, page, maxFix, roles, plan.skip)
+    if (!agent) say('boss', 'roles', { ...roles, skip: plan.skip, solo: plan.solo || null })
+    step = agent ? await runSingle(agent, folder, request, page, plan.solo || roles.visualAgent)
+      : await runTeam(folder, request, page, maxFix, roles, plan.skip, plan.solo)
   } catch (e) {
     if (!stopped) {
       if (agent) showFail(agent, e.message)
@@ -810,13 +860,13 @@ const workText = {
   fix: '指摘を直してる…',
 }
 
-function askAgent(agent, folder, prompt, work, shot) {
+function askAgent(agent, folder, prompt, work, shot, resume = '') {
   if (stopped) return { ok: false }
   say(agent, 'state', 'work')
   say(agent, 'doing', workText[work])
   // 担当に合わせて権限を切り替える
   const edit = work === 'build' || work === 'fix' ? true : work === 'single' ? null : false
-  if (agent === 'claude') return askClaude(folder, prompt, work === 'fix', edit)
+  if (agent === 'claude') return askClaude(folder, prompt, work === 'fix', edit, resume)
   if (agent === 'codex') return askCodex(folder, prompt, shot, edit)
   return askGemini(folder, prompt, edit)
 }
@@ -831,7 +881,10 @@ async function runSingle(agent, folder, request, page, visualAgent) {
   return result.ok ? 'single-finish' : 'error'
 }
 
-async function runTeam(folder, request, page, maxFix, { buildAgent, reviewAgent, visualAgent }, skip = []) {
+async function runTeam(folder, request, page, maxFix, roles, skip = [], solo = null) {
+  let { buildAgent, reviewAgent, visualAgent } = roles
+  // 1人だけのときは、全部同じAIがやる
+  if (solo) buildAgent = reviewAgent = visualAgent = solo
   const useReview = !skip.includes('reviewAgent')   // 0人のAIの担当は飛ばす
   const useVisual = !skip.includes('visualAgent')
   const skipped = { ok: true, text: '', skipped: true }
@@ -842,6 +895,7 @@ async function runTeam(folder, request, page, maxFix, { buildAgent, reviewAgent,
   let build = await askAgent(buildAgent, folder, settings.claudePrompt(request), 'build')
   if (stopped) return 'stop'
   if (!build.ok) return 'error'
+  let buildSession = build.session || ''   // Claude の実装の会話ID
   // レビューする人がいなければ、実装したら完了
   if (!useReview && !useVisual) return 'finish'
 
@@ -849,11 +903,21 @@ async function runTeam(folder, request, page, maxFix, { buildAgent, reviewAgent,
     // 2. コードと画面を同時にレビュー
     say('boss', 'step', 'review')
     say(buildAgent, 'state', 'wait')
-    const [codeRun, screenRun] = await Promise.allSettled([
-      useReview ? askAgent(reviewAgent, folder, settings.codexPrompt(request, build.text, builder), 'review') : skipped,
-      useVisual ? takeShot(folder, page, visualAgent).then((shot) => askAgent(visualAgent, folder,
-        settings.geminiPrompt(request, build.text, shot, builder, visualAgent), 'visual', shot)) : skipped,
-    ])
+    const codeCheck = () => useReview
+      ? askAgent(reviewAgent, folder, settings.codexPrompt(request, build.text, builder), 'review') : skipped
+    const screenCheck = () => useVisual
+      ? takeShot(folder, page, visualAgent).then((shot) => askAgent(visualAgent, folder,
+        settings.geminiPrompt(request, build.text, shot, builder, visualAgent), 'visual', shot)) : skipped
+    let codeRun
+    let screenRun
+    if (solo) {
+      // 1人なら順番に（同じAIが2つ同時にやらないように）
+      ;[codeRun] = await Promise.allSettled([codeCheck()])
+      if (stopped) return 'stop'
+      ;[screenRun] = await Promise.allSettled([screenCheck()])
+    } else {
+      ;[codeRun, screenRun] = await Promise.allSettled([codeCheck(), screenCheck()])
+    }
     if (stopped) return 'stop'
     if (codeRun.status === 'rejected') showFail(reviewAgent, codeRun.reason.message)
     if (screenRun.status === 'rejected') showFail(visualAgent, screenRun.reason.message)
@@ -879,7 +943,8 @@ async function runTeam(folder, request, page, maxFix, { buildAgent, reviewAgent,
     const said = (r) => (r.skipped ? '（今回はこの担当なし）' : r.text || '（失敗）')
     const prompt = settings.fixPrompt(request, said(review), said(visual),
       agentNames[reviewAgent], agentNames[visualAgent], build.text)
-    build = await askAgent(buildAgent, folder, prompt, 'fix')
+    build = await askAgent(buildAgent, folder, prompt, 'fix', null, build.session || buildSession)
+    if (build.session) buildSession = build.session
     if (stopped) return 'stop'
     if (!build.ok) return 'error'
   }

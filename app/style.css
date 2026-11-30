@@ -580,3 +580,11 @@ input, select {
   vertical-align: 2px;
 }
 .beta-mark.hidden { display: none; }
+
+/* 削除 */
+.project-delete { padding: 8px 10px; }
+.project-delete:hover:not(:disabled) { background: rgba(255, 107, 107, .15); border-color: #ff6b6b; }
+.del-text { white-space: pre-line; line-height: 1.7; color: var(--text); }
+.del-path { display: block; padding: 8px 10px; background: #0d1017; border-radius: 8px; color: var(--sub); font-size: 11px; word-break: break-all; }
+.danger { background: #e5484d; color: #fff; font-weight: 700; padding: 10px 20px; }
+.danger:hover:not(:disabled) { filter: brightness(1.1); }

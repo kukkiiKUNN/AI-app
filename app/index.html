@@ -147,6 +147,20 @@
     </div>
   </div>
 
+  <!-- プロジェクト削除の確認 -->
+  <div id="delBox" class="modal hidden" role="alertdialog" aria-labelledby="delTitle">
+    <div class="modal-card">
+      <h2 id="delTitle">削除する？</h2>
+      <p id="delText" class="del-text"></p>
+      <code id="delPath" class="del-path"></code>
+      <p id="delMsg" class="up-msg" role="status"></p>
+      <div class="modal-btns">
+        <button id="delCancel" class="ghost">やめる</button>
+        <button id="delGo" class="danger">削除</button>
+      </div>
+    </div>
+  </div>
+
   <!-- アップデートの小窓 -->
   <div id="upBox" class="modal hidden">
     <div class="modal-card">
