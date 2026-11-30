@@ -35,6 +35,11 @@ module.exports = {
   codexPath: '',
   agyPath: '',
 
+  // 許可の範囲（AIごと）: ask = すべて許可が必要 / important = 重要なものだけ / full = フルアクセス
+  claudeLevel: 'important',
+  codexLevel: 'important',
+  geminiLevel: 'important',
+
   // 1人あたりの制限時間（分）
   timeLimit: 15,
 

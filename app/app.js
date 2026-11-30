@@ -227,6 +227,7 @@ function openProject(project) {
     for (const message of project.people[who].messages) appendMsg(who, message)
   }
   selectAgent(project.selected)
+  renderApprovals()
   renderStep(project)
   renderButtons()
   $('projectMenuBtn').focus()
@@ -284,6 +285,7 @@ for (const who of AGENTS) {
       <div class="chip">待機中</div>
     </div>
     <p class="agent-doing"></p>
+    <div class="approvals"></div>
     <div class="usage"></div>
     <div class="log-head"><h3>作業ログ</h3><button class="logBtn">詳細を隠す</button></div>
     <div class="feed" role="log" aria-label="${p.name}の作業ログ" tabindex="0"></div>`
@@ -297,6 +299,7 @@ for (const who of AGENTS) {
   cards[who] = {
     card, tab, feed: card.querySelector('.feed'), chip: card.querySelector('.chip'),
     usage: card.querySelector('.usage'), doing: card.querySelector('.agent-doing'), job: card.querySelector('.job'),
+    approvals: card.querySelector('.approvals'),
   }
 }
 
@@ -384,6 +387,9 @@ function renderButtons() {
 window.api.onMessage(({ who, type, data }) => {
   if (who === 'boss') {
     if (type === 'usage') return showUsage(data)
+    if (type === 'approval') return addNote({ ...data, kind: 'approval' })
+    if (type === 'approval-done') return answeredNote(data.id, data.allow)
+    if (type === 'notify') return addNote(data)
     if (type === 'update') return ($('upMsg').textContent = data)
   }
   const project = active
@@ -403,7 +409,10 @@ window.api.onMessage(({ who, type, data }) => {
       renderSummary(project)
       renderStep(project)
       renderButtons()
-      if (END_STEPS.includes(data)) endRun()
+      if (END_STEPS.includes(data)) {
+        noteForEnd(project, data)
+        endRun()
+      }
     }
     if (type === 'round') {
       project.round = data
@@ -696,8 +705,13 @@ function showRoleHint() {
   $('roleHint').textContent = builder + 'が実装するときは書き込みOK、ほかの2人はレビュー中は読むだけになるよ。'
 }
 
-for (const key of ['claudeMode', 'codexSandbox', 'geminiMode']) {
-  document.querySelector(`[data-key="${key}"]`).onchange = showRoleHint
+// 許可の範囲の説明を出す
+function showLevelHints() {
+  for (const select of document.querySelectorAll('.level-select')) {
+    const hint = document.querySelector(`.level-hint[data-for="${select.dataset.key}"]`)
+    hint.textContent = select.selectedOptions[0]?.dataset.hint || ''
+    select.onchange = showLevelHints
+  }
 }
 
 function applySettings(s) {
@@ -714,6 +728,7 @@ async function loadSettings() {
   })
   defaults = s
   fillSettingsModels()
+  showLevelHints()
   const selected = readRoles(s)
   roleSelects.forEach((select, index) => {
     select.value = Object.values(selected)[index]
@@ -1094,3 +1109,179 @@ $('delGo').onclick = async () => {
     deleting = null
   }
 }
+
+
+// ===== 🔔 お知らせ =====
+const NOTE_ICONS = { approval: '✋', blocked: '⛔', done: '✅', error: '❌', limit: '⚠️' }
+let notes = []
+try { notes = JSON.parse(localStorage.getItem('ai-team-notes') || '[]').filter((n) => n.kind !== 'approval') } catch {}
+
+function saveNotes() {
+  try {
+    // 許可の確認は、アプリを閉じると使えなくなるので保存しない
+    localStorage.setItem('ai-team-notes', JSON.stringify(notes.filter((n) => n.kind !== 'approval').slice(0, 50)))
+  } catch {}
+}
+
+function projectName(folder) {
+  return projects.get(folder)?.name || folder?.split('/').filter(Boolean).at(-1) || ''
+}
+
+function noteTitle(n) {
+  const who = PEOPLE[n.agent]?.name || ''
+  if (n.kind === 'approval') return who + 'が「やっていい？」って聞いてるよ'
+  if (n.kind === 'blocked') return who + 'が止められた操作があるよ'
+  if (n.kind === 'done') return '依頼が終わったよ'
+  if (n.kind === 'limit') return '修正の上限で止まったよ'
+  return 'エラーで止まったよ'
+}
+
+// まだ見てないもの（答えてない確認もふくむ）の数
+function unread() {
+  return notes.filter((n) => (n.kind === 'approval' ? !n.answered : !n.read)).length
+}
+
+function addNote(n) {
+  notes.unshift({ read: false, time: Date.now(), ...n })
+  notes = notes.slice(0, 80)
+  saveNotes()
+  renderBell()
+  renderApprovals()
+  // アプリを見てないときは、Macの通知でも知らせる
+  if (!document.hasFocus()) {
+    try {
+      const pop = new Notification(noteTitle(n), { body: (projectName(n.folder) + '\n' + (n.detail || '')).trim() })
+      pop.onclick = () => { window.focus?.(); jumpTo(n) }
+    } catch {}
+  }
+}
+
+function answeredNote(id, allow) {
+  const n = notes.find((x) => x.id === id)
+  if (n) Object.assign(n, { answered: true, allow, read: true })
+  renderBell()
+  renderApprovals()
+}
+
+// 依頼が終わったときのお知らせ
+function noteForEnd(project, step) {
+  const kind = ['finish', 'half', 'single-finish'].includes(step) ? 'done' : step === 'limit' ? 'limit' : step === 'error' ? 'error' : ''
+  if (!kind) return
+  addNote({ id: 'end-' + Date.now(), kind, folder: project.folder, agent: project.agent || projectRoles(project).build,
+    detail: project.request })
+}
+
+function renderBell() {
+  const count = unread()
+  $('bellCount').textContent = count > 99 ? '99+' : String(count)
+  $('bellCount').classList.toggle('hidden', count === 0)
+  window.api.setBadge(count)
+
+  const list = $('bellList')
+  if (!notes.length) {
+    list.innerHTML = '<p class="bell-empty">お知らせはまだないよ</p>'
+    return
+  }
+  list.replaceChildren(...notes.map((n) => {
+    const item = document.createElement('div')
+    const waitingNow = n.kind === 'approval' && !n.answered
+    item.className = 'note' + ((n.kind === 'approval' ? !n.answered : !n.read) ? ' new' : '')
+    const time = new Date(n.time)
+    item.innerHTML = `
+      <div class="note-icon">${NOTE_ICONS[n.kind] || '•'}</div>
+      <div class="note-body">
+        <div class="note-title"></div>
+        <div class="note-sub"></div>
+        <div class="note-detail"></div>
+        <div class="note-btns"></div>
+      </div>`
+    item.querySelector('.note-title').textContent = noteTitle(n)
+    item.querySelector('.note-sub').textContent =
+      `${projectName(n.folder)} ・ ${time.getHours()}:${String(time.getMinutes()).padStart(2, '0')}` +
+      (n.kind === 'approval' && n.answered ? (n.allow ? ' ・ 許可した' : ' ・ 拒否した') : '')
+    item.querySelector('.note-detail').textContent = n.detail || ''
+    const btns = item.querySelector('.note-btns')
+    if (waitingNow) btns.append(...approvalButtons(n))
+    if (n.action === 'allow-safe-gemini') btns.append(allowGeminiButton())
+    item.onclick = (e) => {
+      if (e.target.closest('button')) return
+      jumpTo(n)
+    }
+    return item
+  }))
+}
+
+function approvalButtons(n) {
+  const yes = document.createElement('button')
+  yes.className = 'main small'
+  yes.textContent = '許可'
+  yes.onclick = () => window.api.answerApproval(n.id, true)
+  const no = document.createElement('button')
+  no.className = 'ghost small'
+  no.textContent = '拒否'
+  no.onclick = () => window.api.answerApproval(n.id, false)
+  return [yes, no]
+}
+
+function allowGeminiButton() {
+  const b = document.createElement('button')
+  b.className = 'ghost small'
+  b.textContent = '読むだけの安全なコマンドを許可する'
+  b.title = 'git status/diff/log, ls, cat, grep, npm test などを Gemini の許可リストに入れるよ'
+  b.onclick = async () => {
+    b.disabled = true
+    const r = await window.api.allowSafeGemini()
+    b.textContent = r.ok ? `✅ ${r.added.length}個 許可したよ（次から止まりにくくなるよ）` : '❌ ' + r.error
+  }
+  return b
+}
+
+// お知らせを押したら、そのプロジェクトのそのAIのところへ飛ぶ
+function jumpTo(n) {
+  n.read = true
+  saveNotes()
+  renderBell()
+  $('bellPanel').classList.add('hidden')
+  const project = projects.get(n.folder)
+  if (!project) return
+  if (current !== project) openProject(project)
+  if (n.agent && inTeam(project, n.agent)) selectAgent(n.agent)
+  renderApprovals()
+  const box = cards[n.agent]?.approvals
+  if (box?.firstChild) {
+    box.scrollIntoView({ block: 'nearest' })
+    box.classList.remove('flash')
+    void box.offsetWidth
+    box.classList.add('flash')
+  }
+}
+
+// カードの中に、答えてない確認を出す
+function renderApprovals() {
+  for (const who of AGENTS) {
+    const box = cards[who].approvals
+    const mine = notes.filter((n) => n.kind === 'approval' && !n.answered && n.agent === who && n.folder === current?.folder)
+    box.replaceChildren(...mine.map((n) => {
+      const div = document.createElement('div')
+      div.className = 'approval'
+      div.innerHTML = '<b>✋ やっていい？</b><code></code><div class="approval-btns"></div>'
+      div.querySelector('code').textContent = n.detail
+      div.querySelector('.approval-btns').append(...approvalButtons(n))
+      return div
+    }))
+  }
+}
+
+$('bellBtn').onclick = (e) => {
+  e.stopPropagation()
+  $('bellPanel').classList.toggle('hidden')
+  renderBell()
+}
+$('bellPanel').onclick = (e) => e.stopPropagation()
+document.addEventListener('click', () => $('bellPanel').classList.add('hidden'))
+$('bellClear').onclick = () => {
+  for (const n of notes) if (n.kind !== 'approval' || n.answered) n.read = true
+  saveNotes()
+  renderBell()
+}
+renderBell()

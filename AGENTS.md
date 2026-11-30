@@ -21,6 +21,7 @@
 | `app/app.js` | 画面の動き（カード、設定画面、アップデート、使用量） |
 | `app/office.js` | 3D オフィス |
 | `make-app.sh` | Dock から起動できる「AI Team.app」を作る |
+| `approve-mcp.js` | Claude が途中で「やっていい？」とアプリに聞くための小さな MCP サーバー |
 
 ## 作業を始める前に（必ず）
 

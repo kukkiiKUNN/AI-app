@@ -60,7 +60,7 @@ if (!styles.includes(settings.characterStyle)) settings.characterStyle = 'mini'
 // 設定画面で変えられるもの
 const EDIT_KEYS = ['claudeMode', 'claudeModel', 'claudeEffort', 'codexSandbox', 'codexModel', 'codexEffort',
   'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github',
-  'claudePath', 'codexPath', 'agyPath', ...Object.keys(defaultRoles), 'characterStyle']
+  'claudePath', 'codexPath', 'agyPath', 'claudeLevel', 'codexLevel', 'geminiLevel', ...Object.keys(defaultRoles), 'characterStyle']
 
 // ===== PATH =====
 // アイコンから起動すると PATH が少ないので、CLIや node がありそうな場所を足す
@@ -264,12 +264,12 @@ ipcMain.handle('get-usage', () => getUsage())
 
 // ===== AIを動かす =====
 // 結果は { ok, text, error }
-function run(who, cmd, args, folder, onLine) {
+function run(who, cmd, args, folder, onLine, extraEnv = {}) {
   return new Promise((done) => {
     if (stopped) return done({ ok: false, text: '', error: '停止しました' })
 
     const group = process.platform !== 'win32'
-    const p = spawn(cmd, args, { cwd: folder, env: process.env, detached: group, stdio: ['ignore', 'pipe', 'pipe'] })
+    const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: group, stdio: ['ignore', 'pipe', 'pipe'] })
     let forceTimer
     const kill = (signal) => {
       if (!p.pid) return
@@ -515,28 +515,144 @@ ipcMain.handle('get-model-options', async (e, again) => {
 // edit = true  → 実装・修正担当（書き込みOK）
 // edit = false → レビュー担当（読むだけ）
 // edit = null  → 個別指示（設定画面の「ファイル操作」のまま）
-function claudeArgs(edit) {
-  if (edit === true) {
-    return ['--permission-mode', settings.claudeMode === 'bypassPermissions' ? 'bypassPermissions' : 'acceptEdits']
-  }
-  if (edit === false) {
-    // ファイルを書くツールを使えないようにする
-    return ['--permission-mode', 'default', '--disallowedTools', 'Edit,MultiEdit,Write,NotebookEdit']
-  }
-  return ['--permission-mode', settings.claudeMode]
+// ----- 許可の範囲（⚙️ 設定でAIごとに選ぶ） -----
+// ask = すべて許可が必要 / important = 重要なものだけ / full = フルアクセス
+function levelOf(agent) {
+  const level = settings[agent + 'Level']
+  return ['ask', 'important', 'full'].includes(level) ? level : 'important'
 }
 
-function codexSandbox(edit) {
-  if (edit === true) return 'workspace-write'
-  if (edit === false) return 'read-only'
-  return settings.codexSandbox
+// Claude が「やっていい？」とアプリに聞くための設定（approve-mcp.js を使う）
+function claudeAskArgs() {
+  const server = {
+    type: 'stdio',
+    command: process.execPath,      // Electron を node として使う（node がなくても動く）
+    args: [path.join(__dirname, 'approve-mcp.js')],
+    env: { ELECTRON_RUN_AS_NODE: '1', AI_TEAM_PORT: String(approvePort), AI_TEAM_TOKEN: approveToken },
+  }
+  return ['--mcp-config', JSON.stringify({ mcpServers: { aiteam: server } }),
+    '--permission-prompt-tool', 'mcp__aiteam__approve']
 }
 
-function geminiMode(edit) {
-  if (edit === true) return 'accept-edits'
-  if (edit === false) return 'plan'
-  return settings.geminiMode
+function claudeArgs(edit, level = levelOf('claude')) {
+  // レビュー中は、ファイルを書くツールを使えないようにする
+  const noEdit = edit === false ? ['--disallowedTools', 'Edit,MultiEdit,Write,NotebookEdit'] : []
+  if (level === 'full') return ['--permission-mode', 'bypassPermissions', ...noEdit]
+  // すべて許可が必要：書き換えもコマンドも聞く / 重要なものだけ：書き換えはOK、コマンドやネットは聞く
+  const mode = level === 'ask' || edit === false ? 'default' : 'acceptEdits'
+  return ['--permission-mode', mode, ...noEdit, ...claudeAskArgs()]
 }
+
+function codexSandbox(edit, level = levelOf('codex')) {
+  if (edit === false) return 'read-only'               // レビュー中は読むだけ
+  if (level === 'full') return 'danger-full-access'
+  if (level === 'ask') return 'read-only'             // 書く必要が出たら止まって通知
+  return 'workspace-write'                            // フォルダの中だけ書いてOK
+}
+
+function geminiArgs(edit, level = levelOf('gemini')) {
+  const skip = level === 'full' ? ['--dangerously-skip-permissions'] : []
+  if (edit === false || level === 'ask') return ['--mode', 'plan', ...skip]
+  return ['--mode', 'accept-edits', ...skip]
+}
+
+// ----- Claude の「やっていい？」を受け付ける窓口 -----
+const approveToken = randomUUID()
+let approvePort = 0
+const waiting = new Map()   // id → { info, answer }
+
+// 何をしようとしているかを、日本語の1行にする
+function describeTool(tool, input = {}) {
+  const file = input.file_path || input.path || input.notebook_path
+  if (tool === 'Bash') return 'コマンドを実行: ' + String(input.command || '').slice(0, 300)
+  if (['Edit', 'MultiEdit', 'Write', 'NotebookEdit'].includes(tool)) return 'ファイルを書き換え: ' + (file || '')
+  if (tool === 'WebFetch') return 'ネットを見る: ' + (input.url || '')
+  if (tool === 'WebSearch') return 'ネットで検索: ' + (input.query || '')
+  return tool + (file ? ': ' + file : '')
+}
+
+function reply(res, answer) {
+  res.writeHead(200, { 'content-type': 'application/json' })
+  res.end(JSON.stringify(answer))
+}
+
+const approveServer = require('http').createServer((req, res) => {
+  if (req.method !== 'POST' || req.url !== '/approve' || req.headers['x-token'] !== approveToken) {
+    res.writeHead(403)
+    return res.end()
+  }
+  let body = ''
+  req.on('data', (d) => {
+    body += d
+    if (body.length > 1e6) req.destroy()
+  })
+  req.on('end', () => {
+    let q = {}
+    try { q = JSON.parse(body) } catch {}
+    if (!active || stopped) return reply(res, { allow: false, message: '作業は止まってるよ' })
+    const info = {
+      id: randomUUID(), agent: 'claude', folder: activeFolder,
+      tool: String(q.tool || ''), detail: describeTool(String(q.tool || ''), q.input), time: Date.now(),
+    }
+    waiting.set(info.id, { info, answer: (a) => reply(res, a) })
+    say('boss', 'approval', info)
+    say('claude', 'doing', '許可を待ってる… ' + info.detail.slice(0, 80))
+  })
+})
+approveServer.listen(0, '127.0.0.1', () => { approvePort = approveServer.address().port })
+
+ipcMain.handle('answer-approval', (e, id, allow) => {
+  const w = waiting.get(id)
+  if (!w) return false
+  waiting.delete(id)
+  w.answer({ allow: Boolean(allow), message: allow ? '' : 'アプリで「拒否」されたよ' })
+  say('boss', 'approval-done', { id, allow: Boolean(allow) })
+  if (allow) say('claude', 'doing', '許可されたので続けてる…')
+  return true
+})
+
+// 作業が終わったり止まったりしたら、待っている確認は全部「拒否」にする
+function denyAllWaiting(message = '作業が止まったよ') {
+  for (const [id, w] of waiting) {
+    w.answer({ allow: false, message })
+    say('boss', 'approval-done', { id, allow: false })
+  }
+  waiting.clear()
+}
+
+// ----- 止められたとき（Codex / Gemini は途中で聞けないので、通知だけ出す） -----
+function notifyBlocked(agent, folder, detail, action = '') {
+  say('boss', 'notify', { id: randomUUID(), kind: 'blocked', agent, folder, detail, action, time: Date.now() })
+}
+
+// Gemini（agy）に、読むだけの安全なコマンドを許可する（ボタンを押したときだけ）
+const SAFE_GEMINI = [
+  'command(git (status|diff|log|show))', 'command(ls)', 'command(cat)', 'command(head)', 'command(tail)',
+  'command(grep)', 'command(find)', 'command(pwd)', 'command(wc)', 'command(npm (test|run (test|lint|build)))',
+]
+ipcMain.handle('allow-safe-gemini', () => {
+  const file = path.join(os.homedir(), '.gemini', 'antigravity-cli', 'settings.json')
+  try {
+    let data = {}
+    if (fs.existsSync(file)) {
+      data = JSON.parse(fs.readFileSync(file, 'utf8'))
+      fs.copyFileSync(file, file + '.before-ai-team')   // 念のため元のファイルを残す
+    }
+    data.permissions ||= {}
+    data.permissions.allow ||= []
+    const added = SAFE_GEMINI.filter((rule) => !data.permissions.allow.includes(rule))
+    data.permissions.allow.push(...added)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, JSON.stringify(data, null, 2))
+    return { ok: true, added, file }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('set-badge', (e, n) => {
+  if (app.dock) app.dock.setBadge(n > 0 ? String(n) : '')
+})
 
 // ===== Claude =====
 async function askClaude(folder, prompt, again, edit = null, resume = '') {
@@ -567,7 +683,7 @@ async function askClaude(folder, prompt, again, edit = null, resume = '') {
       answer = ev.result || ''
       if (ev.is_error) claudeError = answer || 'Claudeがエラーを返したよ'
     }
-  })
+  }, { MCP_TOOL_TIMEOUT: String(settings.timeLimit * 60 * 1000) })   // 許可の返事を長めに待つ
 
   if (stopped) { say('claude', 'state', 'idle'); return { ok: false } }
   if (!r.ok || claudeError) {
@@ -592,6 +708,7 @@ async function askCodex(folder, prompt, shot, edit = null) {
   let plainText = ''
   let failed = ''
   let commandId
+  const blocked = []
   const r = await run('codex', cmdFor('codex'), args, folder, (line) => {
     let event
     try { event = JSON.parse(line) } catch {
@@ -610,9 +727,14 @@ async function askCodex(folder, prompt, shot, edit = null) {
     if (event?.type !== 'item.completed' || !item) return
     if (item.type === 'agent_message' && item.text) answer = item.text
     if (item.type === 'command_execution') {
+      // サンドボックスに止められたコマンドを覚えておく
+      if (item.status === 'declined' || /Operation not permitted|Read-only file system|sandbox|permission denied/i.test(item.aggregated_output || '')) {
+        blocked.push(item.command)
+      }
       if (commandId === item.id) say('codex', 'doing', 'コマンドの結果を確認してる…')
       if (item.aggregated_output) say('codex', 'log', item.aggregated_output)
     }
+    if (item.type === 'file_change' && item.status === 'failed') blocked.push('ファイルの書き換え')
     if (item.type === 'file_change' && item.changes?.length) {
       const files = item.changes.map((change) => change.path).join(', ')
       say('codex', 'doing', (item.status === 'failed' ? 'ファイル変更に失敗: ' : 'ファイルの変更: ') + files.slice(0, 110))
@@ -625,6 +747,7 @@ async function askCodex(folder, prompt, shot, edit = null) {
     fs.unlinkSync(outFile)
   }
   answer ||= plainText.trim()
+  if (blocked.length) notifyBlocked('codex', folder, [...new Set(blocked)].slice(0, 5).join('\n'))
   if (stopped) { say('codex', 'state', 'idle'); return { ok: false } }
   say('boss', 'usage', getUsage())
   if (!r.ok || failed) { showFail('codex', failed || r.error); return { ok: false } }
@@ -636,13 +759,18 @@ async function askCodex(folder, prompt, shot, edit = null) {
 // ===== Gemini =====
 async function askGemini(folder, prompt, edit = null) {
   const args = ['-p', prompt, '--print-timeout', settings.timeLimit + 'm']
-  const mode = geminiMode(edit)
-  if (mode && mode !== 'default') args.push('--mode', mode)
+  args.push(...geminiArgs(edit))
   if (opt('geminiModel')) args.push('--model', opt('geminiModel'))
 
   const r = await run('gemini', cmdFor('agy'), args, folder, (line) => say('gemini', 'log', line))
 
   saveGeminiLimit((r.error || '') + '\n' + r.text)
+  // ヘッドレスでは確認できないので、止められたら通知する
+  const said = (r.error || '') + '\n' + r.text
+  if (/cannot prompt|auto-denied|permission/i.test(said) && /denied|required/i.test(said)) {
+    const what = /"(\w+)" permission/.exec(said)?.[1] || 'command'
+    notifyBlocked('gemini', folder, `Gemini が「${what}」の許可が必要な操作をしようとして止められたよ`, 'allow-safe-gemini')
+  }
   if (stopped) { say('gemini', 'state', 'idle'); return { ok: false } }
   if (!r.ok) { showFail('gemini', r.error); return { ok: false } }
   say('gemini', 'answer', r.text.trim() || '（返事がなかったよ）')
@@ -794,6 +922,7 @@ ipcMain.handle('stop', () => {
   if (!active || stopped) return false
   stopped = true
   say('boss', 'step', 'stopping')
+  denyAllWaiting('停止されたよ')
   running.forEach((run) => run.stop())
   if (captureWindow && !captureWindow.isDestroyed()) captureWindow.destroy()
   return true
@@ -841,6 +970,7 @@ ipcMain.handle('start', async (e, payload) => {
       return { ok: false, step: 'error', error: e.message }
     }
   } finally {
+    denyAllWaiting()
     active = false
     override = {}
   }

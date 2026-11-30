@@ -2,6 +2,23 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.8.0-beta（Claude）
+- ⚙️ 動き方 に AI ごとの「許可の範囲」（`claudeLevel` / `codexLevel` / `geminiLevel` = `ask` / `important` / `full`）。前の「ファイル操作（個別指示）」の代わり
+  - Claude：ask = `default`、important = `acceptEdits`、full = `bypassPermissions`。full 以外は `--permission-prompt-tool mcp__aiteam__approve` で途中でアプリに聞く
+  - Codex：途中で聞けないので ask = read-only、important = workspace-write、full = danger-full-access。止められたコマンドは通知
+  - Gemini（agy）：途中で聞けないので ask = plan、important = accept-edits、full = `--dangerously-skip-permissions`。止められたら通知
+  - レビュー担当のときは、どの範囲でも書き換え禁止（Claude は `--disallowedTools`、Codex は read-only、Gemini は plan）
+- Claude の途中確認のしくみ
+  - `approve-mcp.js`：Claude が起動する小さな MCP サーバー（stdio）。`approve` ツールで、アプリの受付（127.0.0.1 のランダムなポート＋トークン）に聞いて、返事を `{"behavior":"allow"|"deny"}` で返す
+  - Electron を node として使う（`process.execPath` ＋ `ELECTRON_RUN_AS_NODE=1`）ので、node がなくても動く
+  - 停止・作業終了のときは、待っている確認を全部「拒否」にする（`denyAllWaiting`）
+  - `MCP_TOOL_TIMEOUT` を制限時間にして、返事を長めに待つ
+- 🔔 お知らせ（ヘッダー）
+  - 赤い丸と数字（答えてない確認＋未読）。Dock のアイコンにも数字（`set-badge`）。アプリを見てないときは Mac の通知も出す
+  - 種類：✋ 許可の確認（その場で許可/拒否）、⛔ 止められた（Gemini は「読むだけの安全なコマンドを許可する」ボタン → `~/.gemini/antigravity-cli/settings.json` の `permissions.allow` に追記。元は `.before-ai-team` に保存）、✅ 完了、⚠️ 上限、❌ エラー
+  - 押すとそのプロジェクトのその AI のカードへ飛ぶ。カードの上にも「✋ やっていい？」が出る
+  - お知らせは localStorage `ai-team-notes` に保存（許可の確認はアプリを閉じると使えないので保存しない）
+
 ## 2026-11-30 v0.7.0-beta（Claude）
 - AI が1人だけのプロジェクトは、その AI が実装・コードレビュー・画面チェックを全部やる（solo）
   - `teamPlan` / `planRoles` が `solo` を返す。`roles` メッセージにも `solo` が付く

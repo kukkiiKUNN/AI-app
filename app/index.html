@@ -20,6 +20,13 @@
     <button id="projectMenuBtn" class="ghost hidden">← プロジェクト一覧</button>
     <div id="folderPath" class="path hidden"></div>
     <button id="teamBtn" class="ghost hidden">👥 編成・モデル</button>
+    <div class="bell-wrap">
+      <button id="bellBtn" class="ghost icon-btn bell" title="お知らせ" aria-label="お知らせ">🔔<span id="bellCount" class="bell-count hidden">0</span></button>
+      <div id="bellPanel" class="bell-panel hidden" role="dialog" aria-label="お知らせ">
+        <div class="bell-head"><b>お知らせ</b><button id="bellClear" class="ghost small">すべて既読</button></div>
+        <div id="bellList" class="bell-list"></div>
+      </div>
+    </div>
     <button id="verBtn" class="ver">v-</button>
     <button id="setBtn" class="ghost icon-btn" title="設定">⚙️</button>
   </header>
@@ -46,36 +53,40 @@
       <!-- 動き方 -->
       <div id="tab-work" class="tab-page hidden">
         <div class="form">
-          <p class="hint">チームで動くときは、担当に合わせて自動で切り替わるよ（実装担当は書き込みOK、レビュー担当は読むだけ）。<br>下の「ファイル操作」は、1人に個別で指示するときに使われるよ。</p>
+          <p class="hint">「許可の範囲」は、AIが自分で決めずにあなたに聞くかどうかだよ。レビュー担当のときは、どの範囲でもファイルは書き換えないよ。<br>聞きたいことがあると 🔔 に通知が来るよ。</p>
           <h3><span class="dot" style="--c:#d97757"></span>Claude</h3>
-          <label>ファイル操作（個別指示）
-            <select data-key="claudeMode">
-              <option value="acceptEdits">ファイル編集だけOK（おすすめ）</option>
-              <option value="bypassPermissions">なんでもOK（コマンドも実行）</option>
-              <option value="plan">計画だけ（編集しない）</option>
+          <label>許可の範囲
+            <select data-key="claudeLevel" class="level-select">
+              <option value="ask" data-hint="ファイルの書き換えもコマンドも、毎回 🔔 で聞いてくるよ">すべて許可が必要</option>
+              <option value="important" data-hint="書き換えはOK。コマンドの実行やネットは 🔔 で聞いてくるよ">重要なものだけ（おすすめ）</option>
+              <option value="full" data-hint="何でも聞かずにやるよ（注意）">フルアクセス</option>
             </select>
           </label>
+          <p class="hint level-hint" data-for="claudeLevel"></p>
           <label>モデル（標準） <select data-key="claudeModel" data-models="claude"></select></label>
           <label>使用量（考える深さ） <select data-key="claudeEffort" data-efforts="claude"></select></label>
 
           <h3><span class="dot" style="--c:#10a37f"></span>Codex</h3>
-          <label>ファイル操作（個別指示）
-            <select data-key="codexSandbox">
-              <option value="read-only">読むだけ（おすすめ）</option>
-              <option value="workspace-write">フォルダ内なら書いてOK</option>
+          <label>許可の範囲
+            <select data-key="codexLevel" class="level-select">
+              <option value="ask" data-hint="読むだけ。書いたりコマンドが必要になったら止まって 🔔 で知らせるよ（途中で聞けないAIなので）">すべて許可が必要</option>
+              <option value="important" data-hint="フォルダの中なら書き換え・コマンドOK。外に出る操作は止まって 🔔 で知らせるよ">重要なものだけ（おすすめ）</option>
+              <option value="full" data-hint="サンドボックスなしで何でもやるよ（注意）">フルアクセス</option>
             </select>
           </label>
+          <p class="hint level-hint" data-for="codexLevel"></p>
           <label>モデル（標準） <select data-key="codexModel" data-models="codex"></select></label>
           <label>使用量（考える深さ） <select data-key="codexEffort" data-efforts="codex"></select></label>
 
           <h3><span class="dot" style="--c:#5b8cff"></span>Gemini</h3>
-          <label>ファイル操作（個別指示）
-            <select data-key="geminiMode">
-              <option value="plan">考えるだけ（おすすめ）</option>
-              <option value="accept-edits">ファイル編集だけOK</option>
-              <option value="default">ふつう</option>
+          <label>許可の範囲
+            <select data-key="geminiLevel" class="level-select">
+              <option value="ask" data-hint="考えるだけ。書き換えやコマンドが必要になったら止まって 🔔 で知らせるよ（途中で聞けないAIなので）">すべて許可が必要</option>
+              <option value="important" data-hint="書き換えはOK。許可リストにないコマンドは止まって 🔔 で知らせるよ">重要なものだけ（おすすめ）</option>
+              <option value="full" data-hint="何でも聞かずにやるよ（注意）">フルアクセス</option>
             </select>
           </label>
+          <p class="hint level-hint" data-for="geminiLevel"></p>
           <label>モデル（標準） <select data-key="geminiModel" data-models="gemini"></select></label>
           <p class="hint">Gemini は使用量の設定がないよ（モデルで決まる）。モデルの一覧はアプリを開いたときに各AIから取ってくるよ。<button type="button" id="reloadModels" class="ghost small">🔄 一覧を取り直す</button></p>
 
