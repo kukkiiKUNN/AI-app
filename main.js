@@ -391,9 +391,24 @@ ipcMain.handle('get-usage', async (e, force) => {
 
 // ===== AIを動かす =====
 // 結果は { ok, text, error }
+// Copilot と Cursor は、ターミナルの中でないと何も出さずに終わることがある
+// → script コマンドで「ターミナルのふり」をして動かす
+const NEED_TERMINAL = ['copilot', 'cursor']
+// （コマンドが見つからないときは、そのまま動かして「見つからない」と出す）
+const canWrap = (cmd) => process.platform !== 'win32' && path.isAbsolute(cmd) && fs.existsSync(cmd)
+function inTerminal(cmd, args) {
+  if (process.platform === 'darwin') return ['script', ['-q', '/dev/null', cmd, ...args]]
+  const line = [cmd, ...args].map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ')
+  return ['script', ['-qec', line, '/dev/null']]
+}
+// ターミナルの色や改行の記号をとる
+const cleanText = (text) => text.replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|[\r\x04\x08]/g, '')
+
 function run(who, cmd, args, folder, onLine, extraEnv = {}) {
   return new Promise((done) => {
     if (stopped) return done({ ok: false, text: '', error: '停止しました' })
+    const terminal = NEED_TERMINAL.includes(who) && canWrap(cmd)
+    if (terminal) [cmd, args] = inTerminal(cmd, args)
 
     const group = process.platform !== 'win32'
     const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: group, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -428,7 +443,7 @@ function run(who, cmd, args, folder, onLine, extraEnv = {}) {
     p.stdout.setEncoding('utf8')
     p.stderr.setEncoding('utf8')
     p.stdout.on('data', (d) => {
-      rest += d
+      rest += terminal ? cleanText(d) : d
       const lines = rest.split('\n')
       rest = lines.pop()
       for (const line of lines) {
@@ -1392,7 +1407,7 @@ const PLAIN = {
     cmd: 'copilot',
     args(prompt, edit, level) {
       // 画面なしでは、ツールを先に許可しておく必要がある（--allow-all-tools）
-      const a = ['-p', prompt, '-s', '--no-ask-user', '--allow-all-tools']
+      const a = ['-p', prompt, '-s', '--no-ask-user', '--allow-all-tools', '--no-color']
       if (!mayEdit(edit, level)) a.push('--deny-tool', 'write')
       if (opt('copilotModel')) a.push('--model', opt('copilotModel'))
       return a
@@ -1664,7 +1679,7 @@ const TOOLS = {
     install: 'npm install -g @github/copilot',
     login: 'copilot',                   // 中で /login と打つ
     logout: 'copilot',                  // 中で /logout と打つ
-    test: ['-p', '「OK」とだけ返事して', '-s', '--allow-all-tools'],
+    test: ['-p', '「OK」とだけ返事して', '-s', '--allow-all-tools', '--no-color'],
     usage: 'copilot',
   },
   cursor: {
@@ -1694,8 +1709,9 @@ const TOOLS = {
 }
 
 // 短いコマンドを動かして結果をもらう
-function quick(cmd, args, seconds) {
+function quick(cmd, args, seconds, terminal = false) {
   return new Promise((done) => {
+    if (terminal && canWrap(cmd)) [cmd, args] = inTerminal(cmd, args)
     const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
     const timer = setTimeout(() => { out += '\n（時間切れ）'; p.kill() }, seconds * 1000)
@@ -1754,7 +1770,8 @@ ipcMain.handle('check-account', async (e, who) => {
 
 ipcMain.handle('test-account', async (e, who) => {
   const tool = TOOLS[who]
-  const r = await quick(cmdFor(tool.cmd), tool.test, 120)
+  const r = await quick(cmdFor(tool.cmd), tool.test, 120, NEED_TERMINAL.includes(who))
+  if (NEED_TERMINAL.includes(who)) r.out = cleanText(r.out).trim()
   if (r.missing) return { ok: false, out: 'インストールされてないよ' }
   let out = r.out
 
