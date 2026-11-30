@@ -10,6 +10,10 @@ module.exports = {
   // アップデートを確認するGitHubのリポジトリ（「ユーザー名/リポジトリ名」）
   github: 'kukkiiKUNN/AI-app',
 
+  // 製品コードのサーバー（GAS のウェブアプリの URL。gas/README.md の手順で作る）
+  // 空のあいだは、製品コードなしで使える
+  licenseUrl: '',
+
   // ↓ ここから下の「動き方」は、アプリの設定画面（⚙️）からも変えられる
 
   buildAgent: 'claude',

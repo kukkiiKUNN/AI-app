@@ -1,0 +1,167 @@
+// AI Team の製品コードのサーバー（Google Apps Script）
+// スプレッドシートの「拡張機能 → Apps Script」に、このファイルをまるごと貼る
+// 管理者キーは「プロジェクトの設定 → スクリプト プロパティ」の ADMIN_KEY に入れる（ここには書かない）
+//
+// シート「codes」の列：
+// コード | Macの上限 | 回数の上限 | 使った回数 | 使っているMac | メモ | 使える | 作った日
+// 上限が 0 のときは「無制限」
+
+const SHEET = 'codes'
+const HEAD = ['コード', 'Macの上限', '回数の上限', '使った回数', '使っているMac', 'メモ', '使える', '作った日']
+
+function doPost(e) {
+  let data = {}
+  try { data = JSON.parse(e.postData.contents) } catch (err) { return reply({ ok: false, error: '送られてきた内容が読めないよ' }) }
+
+  // 同時に書きこまないように、1つずつ順番に
+  const lock = LockService.getScriptLock()
+  lock.waitLock(20000)
+  try {
+    return reply(handle(data))
+  } catch (err) {
+    return reply({ ok: false, error: 'サーバーでエラーが出たよ: ' + err.message })
+  } finally {
+    lock.releaseLock()
+  }
+}
+
+// ブラウザで開いたとき用（動いているかの確認だけ）
+function doGet() {
+  return reply({ ok: true, message: 'AI Team の製品コードのサーバーだよ' })
+}
+
+function reply(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON)
+}
+
+function sheet() {
+  const book = SpreadsheetApp.getActiveSpreadsheet()
+  let sh = book.getSheetByName(SHEET)
+  if (!sh) {
+    sh = book.insertSheet(SHEET)
+    sh.appendRow(HEAD)
+    sh.setFrozenRows(1)
+  }
+  return sh
+}
+
+// コードの行をさがす（見つからなければ null）
+function findRow(code) {
+  const sh = sheet()
+  const rows = sh.getDataRange().getValues()
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim().toUpperCase() === code) return { sh, at: i + 1, row: rows[i] }
+  }
+  return null
+}
+
+function info(row) {
+  const macs = String(row[4] || '').split(',').filter(Boolean)
+  return {
+    code: String(row[0]),
+    maxMacs: Number(row[1]) || 0,
+    maxRuns: Number(row[2]) || 0,
+    usedRuns: Number(row[3]) || 0,
+    macList: macs,
+    macs: macs.length,
+    memo: String(row[5] || ''),
+    active: row[6] !== false && String(row[6]).toUpperCase() !== 'FALSE',
+    created: row[7] ? Utilities.formatDate(new Date(row[7]), 'Asia/Tokyo', 'yyyy/MM/dd') : '',
+  }
+}
+
+function publicInfo(c) {
+  return { ok: true, maxMacs: c.maxMacs, macs: c.macs, maxRuns: c.maxRuns, usedRuns: c.usedRuns, memo: c.memo }
+}
+
+function handle(data) {
+  const action = String(data.action || '')
+  const mac = String(data.mac || '').slice(0, 60)
+
+  // ===== 管理者だけ =====
+  if (['list', 'create', 'update'].includes(action)) {
+    const key = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY')
+    if (!key || data.admin !== key) return { ok: false, error: '管理者キーがちがうよ' }
+    if (action === 'list') return { ok: true, codes: listCodes() }
+    if (action === 'create') return createCodes(data)
+    if (action === 'update') return updateCode(data)
+  }
+
+  // ===== アプリから =====
+  const code = String(data.code || '').trim().toUpperCase()
+  if (!code || !mac) return { ok: false, error: 'コードがないよ' }
+  const found = findRow(code)
+  if (!found) return { ok: false, error: 'そのコードは見つからないよ' }
+  const c = info(found.row)
+  if (!c.active) return { ok: false, error: 'このコードは使えなくなっているよ' }
+  const has = c.macList.includes(mac)
+
+  if (action === 'activate') {
+    if (!has) {
+      if (c.maxMacs && c.macs >= c.maxMacs) return { ok: false, error: `このコードは上限の${c.maxMacs}台まで使われているよ` }
+      c.macList.push(mac)
+      found.sh.getRange(found.at, 5).setValue(c.macList.join(','))
+      c.macs = c.macList.length
+    }
+    return publicInfo(c)
+  }
+  if (!has) return { ok: false, error: 'このMacではこのコードが外されているよ。もう一度コードを入れてね' }
+
+  if (action === 'check') return publicInfo(c)
+  if (action === 'use') {
+    if (c.maxRuns && c.usedRuns >= c.maxRuns) return { ok: false, error: `このコードは上限の${c.maxRuns}回まで使い切ったよ` }
+    c.usedRuns += 1
+    found.sh.getRange(found.at, 4).setValue(c.usedRuns)
+    return publicInfo(c)
+  }
+  if (action === 'release') {
+    found.sh.getRange(found.at, 5).setValue(c.macList.filter((m) => m !== mac).join(','))
+    return { ok: true }
+  }
+  return { ok: false, error: 'できない操作だよ' }
+}
+
+function listCodes() {
+  const rows = sheet().getDataRange().getValues().slice(1)
+  return rows.filter((r) => r[0]).map((r) => {
+    const c = info(r)
+    delete c.macList   // Macの番号は送らない
+    return c
+  }).reverse()   // 新しいものが上
+}
+
+// コードを作る（AITM-XXXX-XXXX-XXXX）
+function createCodes(data) {
+  const maxMacs = Math.max(0, Math.min(1000, Math.floor(Number(data.maxMacs) || 0)))
+  const maxRuns = Math.max(0, Math.min(1000000, Math.floor(Number(data.maxRuns) || 0)))
+  const count = Math.max(1, Math.min(50, Math.floor(Number(data.count) || 1)))
+  const memo = String(data.memo || '').slice(0, 100)
+  const sh = sheet()
+  const made = []
+  for (let i = 0; i < count; i++) {
+    let code
+    do { code = newCode() } while (findRow(code))
+    sh.appendRow([code, maxMacs, maxRuns, 0, '', memo, true, new Date()])
+    made.push(code)
+  }
+  return { ok: true, made, codes: listCodes() }
+}
+
+function newCode() {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'   // まちがえやすい 0 O 1 I はなし
+  const part = () => Array.from({ length: 4 }, () => letters[Math.floor(Math.random() * letters.length)]).join('')
+  return `AITM-${part()}-${part()}-${part()}`
+}
+
+// 使える／止める、上限を変える、Macを全部外す
+function updateCode(data) {
+  const code = String(data.code || '').trim().toUpperCase()
+  const found = findRow(code)
+  if (!found) return { ok: false, error: 'そのコードは見つからないよ' }
+  if (data.active !== undefined) found.sh.getRange(found.at, 7).setValue(!!data.active)
+  if (data.maxMacs !== undefined) found.sh.getRange(found.at, 2).setValue(Math.max(0, Math.floor(Number(data.maxMacs) || 0)))
+  if (data.maxRuns !== undefined) found.sh.getRange(found.at, 3).setValue(Math.max(0, Math.floor(Number(data.maxRuns) || 0)))
+  if (data.resetMacs) found.sh.getRange(found.at, 5).setValue('')
+  if (data.resetRuns) found.sh.getRange(found.at, 4).setValue(0)
+  return { ok: true, codes: listCodes() }
+}

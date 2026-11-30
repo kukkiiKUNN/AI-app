@@ -6,6 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const { pathToFileURL, fileURLToPath } = require('url')
 const settings = require('./settings')
+const license = require('./license')   // 製品コード
 const myVersion = require('./package.json').version
 
 // ===== データの保存場所 =====
@@ -43,7 +44,7 @@ function validRoles(roles) {
 }
 
 const defaultRoles = teamRoles(settings)
-const styles = ['mini', 'retro']
+const styles = ['mini', 'retro', 'plush', 'block', 'astro', 'slime', 'animal', 'paper']   // app/characters.js の STYLES と同じ
 
 // ===== 設定の読み込み =====
 // settings.js（初期値）→ my-settings.js → 設定画面で保存したもの、の順に上書き
@@ -1316,6 +1317,14 @@ ipcMain.handle('stop', () => {
   return true
 })
 
+// ===== 製品コード =====
+ipcMain.handle('license-status', () => license.status())
+ipcMain.handle('license-activate', (e, code) => license.activate(code))
+ipcMain.handle('license-release', () => license.release())
+ipcMain.handle('admin-login', (e, key) => license.adminLogin(key))
+ipcMain.handle('admin-logout', () => license.adminLogout())
+ipcMain.handle('admin', (e, action, data) => license.admin(action, data && typeof data === 'object' ? data : {}))
+
 ipcMain.handle('start', async (e, payload) => {
   if (active) return { ok: false, error: 'ほかの作業が終わってからスタートしてね' }
   const { folder, request, page = '', maxFix = settings.maxFix, agent, asDev = false } = payload || {}
@@ -1334,6 +1343,10 @@ ipcMain.handle('start', async (e, payload) => {
   if (agent && !usedOf(roles).includes(agent)) {
     return { ok: false, error: `${agentNames[agent]}はこのプロジェクトの役割に入っていないよ（👥 編成で入れられる）` }
   }
+  // 製品コード：実行するたびに1回数える（上限をこえていたら動かさない）
+  const pass = await license.useOnce()
+  if (!pass.ok) return { ok: false, error: pass.error }
+  if (active) return { ok: false, error: 'ほかの作業が終わってからスタートしてね' }
   // 脆弱性チェックの報告書から「直す」ときだけ、コード開発の流れで動かす
   const kind = asDev === true ? 'dev' : kindOf(folder)
 

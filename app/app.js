@@ -978,7 +978,7 @@ function showLevelHints() {
 
 function applySettings(s) {
   roles = readRoles(s)
-  characterStyle = s.characterStyle === 'retro' ? 'retro' : 'mini'
+  characterStyle = s.characterStyle || 'mini'
   renderAppearance()
   renderButtons()
 }

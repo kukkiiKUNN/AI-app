@@ -5,6 +5,14 @@ const ask = (name) => (...args) => ipcRenderer.invoke(name, ...args)
 contextBridge.exposeInMainWorld('api', {
   onMessage: (fn) => ipcRenderer.on('ai', (e, msg) => fn(msg)),
 
+  // 製品コード
+  licenseStatus: ask('license-status'),
+  licenseActivate: ask('license-activate'),
+  licenseRelease: ask('license-release'),
+  adminLogin: ask('admin-login'),
+  adminLogout: ask('admin-logout'),
+  admin: ask('admin'),
+
   // 開発
   pickFolder: ask('pick-folder'),
   getProjects: ask('get-projects'),

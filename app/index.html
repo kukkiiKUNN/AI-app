@@ -60,8 +60,10 @@
         <h1>アカウント</h1>
         <p class="set-lead">このアプリを使う人の情報だよ</p>
         <h3 class="set-sub">詳細</h3>
-        <div class="srow"><div class="srow-text"><b>製品コード</b><small>アプリを使うためのコード。今後ここで入れられるようにする予定だよ</small></div><div class="srow-ctl"><span class="set-soon">準備中</span></div></div>
+        <div id="licRows"></div>
         <div class="srow"><div class="srow-text"><b>バージョン</b><small>今使っているアプリのバージョン</small></div><div class="srow-ctl"><span id="setVersion" class="set-value">-</span><button id="setUpdate" class="set-btn">アップデートを確認</button></div></div>
+        <h3 class="set-sub">製品コードを作る（管理者）</h3>
+        <div id="adminRows"></div>
       </section>
 
       <section class="set-sec hidden" data-sec="usage">
@@ -92,7 +94,7 @@
         <h1>外観</h1>
         <p class="set-lead">3Dオフィスの見た目</p>
         <h3 class="set-sub">キャラクター</h3>
-        <div class="srow"><div class="srow-text"><b>キャラクターデザイン</b><small>社員の見た目。色は担当のAIの色のままだよ</small></div><div class="srow-ctl"><select data-key="characterStyle"><option value="mini">ミニ社員ロボ</option><option value="retro">レトロ端末ロボ</option></select></div></div>
+        <div class="srow"><div class="srow-text"><b>キャラクターデザイン</b><small>社員の見た目。色は担当のAIの色のままだよ</small></div><div class="srow-ctl"><select data-key="characterStyle"><option value="mini">ミニ社員ロボ</option><option value="retro">レトロ端末ロボ</option><option value="plush">ぬいぐるみ</option><option value="block">ブロック（ドット絵）</option><option value="astro">うちゅうひこうし</option><option value="slime">スライム</option><option value="animal">どうぶつロボ</option><option value="paper">おりがみ</option></select></div></div>
       </section>
 
       <section class="set-sec hidden" data-sec="ai">
@@ -338,6 +340,24 @@
     </div>
   </div>
 
+  <!-- 製品コードを入れる画面（コードが使えないあいだは、ここから先に進めない） -->
+  <div id="lockBox" class="modal lock hidden" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+    <div class="modal-card">
+      <h2 id="lockTitle">製品コードを入れてね</h2>
+      <p class="hint">AI Team を使うには製品コードが必要だよ。もらったコード（AITM- から始まる）を入れてね。</p>
+      <label>製品コード <input id="lockCode" placeholder="AITM-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
+      <p id="lockMsg" class="up-msg lock-msg" role="status"></p>
+      <div class="modal-btns">
+        <button id="lockAdminOpen" class="ghost">管理者の人はこちら</button>
+        <button id="lockGo" class="main">コードを使う</button>
+      </div>
+      <div id="lockAdmin" class="lock-admin hidden">
+        <label>管理者キー <input id="lockAdminKey" type="password" autocomplete="off"></label>
+        <div class="modal-btns"><button id="lockAdminGo" class="ghost">管理者として入る</button></div>
+      </div>
+    </div>
+  </div>
+
   <!-- プロジェクト削除の確認 -->
   <div id="delBox" class="modal hidden" role="alertdialog" aria-labelledby="delTitle">
     <div class="modal-card">
@@ -466,5 +486,6 @@
   </aside>
   <script type="module" src="side-menu.js"></script>
   <script type="module" src="app.js"></script>
+  <script type="module" src="license-ui.js"></script>
 </body>
 </html>

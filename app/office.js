@@ -1,7 +1,7 @@
 // 3Dのオフィス。3人のAI社員がそれぞれのデスクで働く
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { makeCharacter, disposeCharacter } from './characters.js'
+import { makeCharacter, disposeCharacter, STYLES } from './characters.js'
 import { makeTheme } from './themes.js'
 
 const SEATS = {
@@ -364,7 +364,7 @@ export class Office {
     if (!roles || !Object.hasOwn(PEOPLE, roles.build)) roles = DEFAULT_ROLES
     const review = (roles.review || []).filter((who) => Object.hasOwn(PEOPLE, who))
     const visual = (roles.visual || []).filter((who) => Object.hasOwn(PEOPLE, who))
-    style = style === 'retro' ? 'retro' : 'mini'
+    style = STYLES.includes(style) ? style : 'mini'
 
     // だれがどの担当か（1人で何個も持つこともある）
     const jobs = {}
@@ -694,7 +694,7 @@ export class Office {
     const blink = (t + w.group.position.x) % 4 < 0.12 ? 0.1 : 1
     w.eyes.forEach((e) => {
       e.scale.y = blink
-      e.material.color.set(w.state === 'error' ? 0xff4d4d : w.color)
+      if (!e.userData.keepColor) e.material.color.set(w.state === 'error' ? 0xff4d4d : w.color)   // ボタンの目などは色を変えない
     })
     if (w.gem) {
       w.gem.rotation.y = t * 2

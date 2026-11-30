@@ -20,6 +20,10 @@
 | `app/index.html` `app/style.css` | 画面 |
 | `app/app.js` | 画面の動き（カード、設定画面、アップデート、使用量） |
 | `app/office.js` | 3D オフィス |
+| `license.js` | 製品コード（GAS に確認、実行の回数を数える、管理者のコード作り） |
+| `gas/license.gs` `gas/README.md` | 製品コードのサーバー（スプレッドシートの GAS）と作り方 |
+| `app/license-ui.js` | 製品コードの画面（ロック画面、設定 → アカウント、管理者） |
+| `app/characters.js` | キャラの形（`STYLES` に8種類） |
 | `make-app.sh` | Dock から起動できる「AI Team.app」を作る |
 | `approve-mcp.js` | Claude が途中で「やっていい？」とアプリに聞くための小さな MCP サーバー |
 
@@ -79,5 +83,7 @@
 - プロジェクトの役割は project-settings.json の `roles`：`{ build: 'claude', review: ['codex'], visual: ['gemini'] }`（作るは1人、確認は配列で何人でも）。前の `team` だけのプロジェクトは main.js の `rolesOf` で読みかえる
 
 - `node_modules/`, `my-settings.js`, `.ai-team/` はコミットしない（.gitignore 済み）
+- 製品コードの管理者キー（GAS の ADMIN_KEY）は絶対にリポジトリに書かない。`settings.js` の `licenseUrl`（GAS の URL）は書いてOK
+- キャラを足すとき：app/characters.js の `STYLES` と `NEW_STYLES`、main.js の `styles`、index.html の外観の選択肢。体の真ん中 y=1.17、頭 y=1.95、腕の付け根 y=1.34 に合わせる。色を変えない目は `keepColor`
 - node や CLI がふつうと違う場所に入っている Mac もあるので、CLI の場所を探す処理（main.js の PATH 部分）を消さないこと
 - 個人向けの Gemini CLI は 2026年6月に終了したので、Gemini 担当は `agy`（Antigravity CLI）を使う
