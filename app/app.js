@@ -156,6 +156,7 @@ function addProject(folder) {
       <button class="more-btn" title="その他" aria-haspopup="menu" aria-expanded="false">⋯</button>
       <div class="more-menu hidden" role="menu">
         <button role="menuitem" data-do="rename">名前を変更</button>
+        <button role="menuitem" data-do="kind">種類を変更</button>
         <button role="menuitem" data-do="finder">Finderで開く</button>
         <button role="menuitem" data-do="delete" class="more-danger">削除</button>
       </div>
@@ -201,6 +202,7 @@ function addProject(folder) {
     if (!what) return
     closeMenus()
     if (what === 'rename') askRename(project)
+    if (what === 'kind') openProjBox('edit', project)
     if (what === 'finder') window.api.showFolder(project.folder)
     if (what === 'delete') askDelete(project)
   }
@@ -227,15 +229,77 @@ function renderKind(project) {
   renderSummary(project)
 }
 
-function applyKind(project) {
+function applyKind(project, fade = false) {
   if (project !== current) return
   const k = kindOf(project)
-  office?.setKind(project.kind || 'dev', k.jobs)
+  $('kindBtn').textContent = `${k.icon} ${k.name} ▾`
+  if (fade && office && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // 背景がふわっと切りかわる
+    $('office').classList.add('swap')
+    setTimeout(() => {
+      office.setKind(project.kind || 'dev', k.jobs)
+      $('office').classList.remove('swap')
+    }, 260)
+  } else {
+    office?.setKind(project.kind || 'dev', k.jobs)
+  }
   $('request').placeholder = `${k.ask}（⌘+Enterで送信）`
   for (const li of document.querySelectorAll('#steps li')) if (k.steps[li.dataset.step]) li.textContent = k.steps[li.dataset.step]
   // 確認するページはコード開発だけ
   $('page').closest('label').classList.toggle('hidden', (project.kind || 'dev') !== 'dev')
   renderSite(project)
+}
+
+// ===== 種類を変える（上のバーのボタン） =====
+$('kindMenu').innerHTML = Object.entries(KINDS).map(([id, k]) =>
+  `<button role="menuitemradio" data-kind="${id}"><span aria-hidden="true">${k.icon}</span><span><b>${k.name}</b><small>${k.desc}</small></span></button>`).join('')
+
+function closeKindMenu() {
+  $('kindMenu').classList.add('hidden')
+  $('kindBtn').setAttribute('aria-expanded', 'false')
+}
+$('kindBtn').onclick = (event) => {
+  event.stopPropagation()
+  if (!current) return
+  const open = $('kindMenu').classList.contains('hidden')
+  closeMenus()
+  closeKindMenu()
+  if (!open) return
+  for (const b of $('kindMenu').children) {
+    b.setAttribute('aria-checked', String(b.dataset.kind === (current.kind || 'dev')))
+    b.disabled = active === current
+  }
+  $('kindMenu').classList.remove('hidden')
+  $('kindBtn').setAttribute('aria-expanded', 'true')
+  $('kindMenu').querySelector('[aria-checked="true"]')?.focus()
+}
+$('kindMenu').onclick = async (event) => {
+  event.stopPropagation()
+  const b = event.target.closest('[data-kind]')
+  if (!b || !current) return
+  closeKindMenu()
+  await changeKind(current, b.dataset.kind)
+}
+document.addEventListener('click', closeKindMenu)
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeKindMenu() })
+
+async function changeKind(project, kind) {
+  if ((project.kind || 'dev') === kind) return
+  if (project === active) {
+    $('status').textContent = '作業中は種類を変えられないよ。終わってからにしてね'
+    return
+  }
+  const r = await window.api.setProjectKind(project.folder, kind)
+  if (!r?.ok) {
+    if (project === current) $('status').textContent = r?.error || '種類を変えられなかったよ'
+    return
+  }
+  project.kind = kind
+  project.siteFresh = false
+  renderKind(project)
+  applyKind(project, true)
+  renderStep(project)
+  for (const who of AGENTS) if (project === current) renderAgent(who)
 }
 
 function renderProjectTeam(project) {
@@ -299,6 +363,7 @@ function openProject(project) {
   office?.setTeam(project.team)
   applyKind(project)
   $('teamBtn').classList.remove('hidden')
+  $('kindBtn').classList.remove('hidden')
   for (const who of AGENTS) {
     const feed = cards[who].feed
     feed.replaceChildren()
@@ -320,6 +385,8 @@ $('projectMenuBtn').onclick = () => {
   $('projectMenuBtn').classList.add('hidden')
   $('folderPath').classList.add('hidden')
   $('teamBtn').classList.add('hidden')
+  $('kindBtn').classList.add('hidden')
+  closeKindMenu()
   previous?.entry.querySelector('.project-open').focus()
 }
 
@@ -1403,9 +1470,10 @@ async function openProjBox(mode, project = null) {
   $('projSave').textContent = mode === 'new' ? '作成' : '保存'
   setWhere('new')
   setKind(project?.kind || 'dev')
-  $('projKindBox').classList.toggle('hidden', mode !== 'new')
-  $('projKindNow').classList.toggle('hidden', mode === 'new')
-  if (project) $('projKindNow').textContent = `種類：${kindOf(project).icon} ${kindOf(project).name}（種類は作るときだけ選べるよ）`
+  $('projKindNow').classList.add('hidden')
+  // 作業中は種類を変えられない
+  const busy = Boolean(project && project === active)
+  document.querySelectorAll('.kind-pick').forEach((b) => (b.disabled = busy))
   try { $('projHome').textContent = (await window.api.projectsHome()).replace(/^\/Users\/[^/]+/, '~') } catch {}
   try { defaults = await window.api.getSettings() } catch {}
   const saved = project ? await window.api.getProjectSettings(project.folder) : { team: {} }
@@ -1436,7 +1504,15 @@ $('projSave').onclick = async () => {
   try {
     if (projMode === 'edit') {
       if (!await window.api.saveProjectSettings(editProject.folder, values)) throw new Error('保存できなかったよ')
-      editProject.team = (await window.api.getProjectSettings(editProject.folder)).team
+      const now = await window.api.getProjectSettings(editProject.folder)
+      editProject.team = now.team
+      if (now.kind !== (editProject.kind || 'dev')) {
+        editProject.kind = now.kind
+        editProject.siteFresh = false
+        renderKind(editProject)
+        applyKind(editProject, true)
+        renderStep(editProject)
+      }
       renderProjectTeam(editProject)
       if (editProject === current) { office?.setTeam(editProject.team); renderAppearance() }
       renderSummary(editProject)

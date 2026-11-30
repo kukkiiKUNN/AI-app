@@ -536,12 +536,22 @@ ipcMain.handle('get-project-settings', (e, folder) => {
   return { ...s, team: cleanTeam(s.team), kind: kindOf(folder) }
 })
 
+// 種類だけ変える（上のバーのボタンから）
+ipcMain.handle('set-project-kind', (e, folder, kind) => {
+  if (!validFolder(folder) || !KINDS.includes(kind)) return { ok: false, error: '種類を選び直してね' }
+  if (active && activeFolder === folder) return { ok: false, error: '作業中は種類を変えられないよ。終わってからにしてね' }
+  projectSets[folder] = { ...(projectSets[folder] || {}), kind }
+  writeJson(projectSetFile, projectSets)
+  return { ok: true }
+})
+
 ipcMain.handle('save-project-settings', (e, folder, values) => {
   if (!validFolder(folder) || !values || typeof values !== 'object') return false
   const save = { team: cleanTeam(values.team) }
-  // 種類は作るときだけ決められる
-  const oldKind = projectSets[folder]?.kind
-  save.kind = projectSets[folder] ? (KINDS.includes(oldKind) ? oldKind : 'dev') : (KINDS.includes(values.kind) ? values.kind : 'dev')
+  // 種類はあとからも変えられる（そのプロジェクトが作業中のときはそのまま）
+  const oldKind = KINDS.includes(projectSets[folder]?.kind) ? projectSets[folder].kind : 'dev'
+  const busy = active && activeFolder === folder
+  save.kind = !busy && KINDS.includes(values.kind) ? values.kind : oldKind
   // 0人（使わない）にできるのは作るときだけ。あとから 0人⇔1人以上 は変えられない
   const before = projectSets[folder]?.team
   if (before) {

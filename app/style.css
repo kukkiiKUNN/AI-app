@@ -1059,3 +1059,26 @@ footer textarea::placeholder { color: #8a94ab; }
 @media (prefers-reduced-motion: reduce) { .ai-item.flash .ai-head { animation: none; box-shadow: 0 0 0 3px rgba(255, 210, 63, .9); } }
 
 #projBox .modal-card { max-height: calc(100vh - 40px); overflow-y: auto; }
+
+/* 上のバーの「種類」ボタンと、その下に出るメニュー */
+.kind-wrap { position: relative; }
+.kind-menu {
+  position: absolute; top: 44px; left: 0; z-index: 20; width: 300px; padding: 6px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--paper-2); border: 1px solid var(--paper-line); border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(3, 7, 18, .45);
+}
+.kind-menu button {
+  display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--ink); text-align: left;
+}
+.kind-menu button > span:first-child { font-size: 18px; line-height: 1.2; }
+.kind-menu b { display: block; font: 700 13.5px var(--round); }
+.kind-menu small { display: block; color: var(--ink-sub); font-size: 11.5px; }
+.kind-menu button:hover:not(:disabled), .kind-menu button:focus-visible { background: var(--paper-3); }
+.kind-menu button[aria-checked="true"] { background: var(--ink); color: var(--paper); }
+.kind-menu button[aria-checked="true"] small { color: #c9d2e0; }
+.kind-menu button:disabled { opacity: .45; cursor: not-allowed; }
+/* 背景が切りかわるときの、ふわっ */
+#office { transition: opacity .26s; }
+#office.swap { opacity: 0; }

@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('api', {
   showWindow: ask('show-window'),
   findSite: ask('find-site'),
   openSite: ask('open-site'),
+  setProjectKind: ask('set-project-kind'),
   renameProject: ask('rename-project'),
   showFolder: ask('show-folder'),
   agentIcons: ask('agent-icons'),
