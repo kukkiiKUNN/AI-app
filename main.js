@@ -484,6 +484,7 @@ ipcMain.handle('check-update', async () => {
 ipcMain.handle('do-update', async () => {
   const show = (text) => say('boss', 'update', text)
   const appDir = __dirname
+  const before = require('./package.json')
   try {
     if (fs.existsSync(path.join(appDir, '.git'))) {
       // git clone したフォルダなら git pull
@@ -500,9 +501,19 @@ ipcMain.handle('do-update', async () => {
       await command('tar', ['-xzf', file, '--strip-components=1', '-C', appDir])
       fs.unlinkSync(file)
     }
+    // 部品（package.json の dependencies）が変わったときだけ npm install
+    const after = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'))
+    const sameParts = JSON.stringify([after.dependencies, after.devDependencies]) ===
+      JSON.stringify([before.dependencies, before.devDependencies])
+    if (sameParts) return { ok: true }
+
     show('部品をインストール中…（npm install）')
-    await command('npm', ['install'], appDir)
-    await command('node', ['node_modules/electron/install.js'], appDir)
+    try {
+      await command('npm', ['install'], appDir)
+      await command('node', ['node_modules/electron/install.js'], appDir)
+    } catch (err) {
+      return { ok: true, warn: `ファイルは更新できたけど、部品のインストールに失敗したよ。ターミナルで npm install してね（${err.message}）` }
+    }
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err.message }

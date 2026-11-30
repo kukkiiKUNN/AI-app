@@ -188,7 +188,7 @@ $('upGo').onclick = async () => {
   $('upClose').disabled = false
   $('upGo').disabled = false
   if (r.ok) {
-    $('upMsg').textContent = '✅ 更新できた！再起動すると新しいバージョンになるよ'
+    $('upMsg').textContent = r.warn ? '⚠️ ' + r.warn : '✅ 更新できた！再起動すると新しいバージョンになるよ'
     $('upGo').textContent = '再起動'
     $('upGo').dataset.restart = '1'
   } else {
