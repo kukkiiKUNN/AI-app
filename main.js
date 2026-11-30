@@ -889,16 +889,42 @@ async function askGemini(folder, prompt, edit = null) {
 
 // ===== スクリーンショット =====
 // 「確認するページ」が空なら、フォルダの index.html を撮る
+// ===== 作ったサイトの場所 =====
+// 「確認するページ」が書いてあればそれ。なければフォルダの中の index.html を探す
+const SITE_PLACES = ['index.html', 'dist/index.html', 'build/index.html', 'out/index.html',
+  'public/index.html', 'docs/index.html', 'site/index.html']
+
+function findSite(folder, page) {
+  const text = (page || '').trim()
+  if (/^https?:\/\//.test(text)) return text
+  if (text) {
+    if (/^file:/.test(text)) return text
+    const file = path.resolve(folder, text)
+    return fs.existsSync(file) ? pathToFileURL(file).href : null
+  }
+  for (const place of SITE_PLACES) {
+    const file = path.join(folder, place)
+    if (fs.existsSync(file)) return pathToFileURL(file).href
+  }
+  return null
+}
+
+function siteOf(folder, page) {
+  if (typeof folder !== 'string' || !validFolder(folder) || typeof page !== 'string') return null
+  try { return findSite(folder, page) } catch { return null }
+}
+ipcMain.handle('find-site', (e, folder, page = '') => siteOf(folder, page))
+ipcMain.handle('open-site', async (e, folder, page = '') => {
+  const url = siteOf(folder, page)
+  if (!url) return false
+  await shell.openExternal(url)   // いつものブラウザで開く
+  return true
+})
+
 async function takeShot(folder, page, agent) {
   if (stopped) return null
-  let url = (page || '').trim()
-  if (!url) {
-    const index = path.join(folder, 'index.html')
-    if (!fs.existsSync(index)) return null
-    url = pathToFileURL(index).href
-  } else if (!/^(https?|file):/.test(url)) {
-    url = pathToFileURL(path.resolve(folder, url)).href
-  }
+  const url = findSite(folder, page)
+  if (!url) return null
 
   say(agent, 'state', 'work')
   say(agent, 'doing', 'スクショを撮ってる…')

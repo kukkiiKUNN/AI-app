@@ -461,12 +461,20 @@ header button, header .bell-wrap { -webkit-app-region: no-drag; flex: none; }
 .steps li.past { color: var(--ink); }
 .steps li.now { background: var(--signal); color: var(--signal-ink); font-weight: 700; }
 
-.status {
+.stage-foot {
   position: absolute;
   bottom: 16px;
   left: 16px;
+  right: 16px;
   z-index: 2;
-  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.stage-foot > * { pointer-events: auto; }
+.status {
+  min-width: 0;
   padding: 8px 14px;
   background: rgba(242, 245, 249, .94);
   border-radius: 12px;
@@ -692,3 +700,31 @@ footer textarea::placeholder { color: #8a94ab; }
 .main:disabled { background: var(--night-3); color: var(--night-sub); box-shadow: none; opacity: 1; }
 :is(.inspector, .modal-card, .bell-panel) .main:disabled { background: var(--paper-3); color: #8a94ab; }
 #accounts { display: flex; flex-direction: column; gap: 8px; }
+
+/* 作ったサイトを開くボタン（ステータスのとなり） */
+.site-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(242, 245, 249, .94);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(3, 7, 18, .4);
+  color: var(--ink);
+  font-family: var(--round);
+  font-weight: 700;
+}
+.site-btn::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  box-shadow: inset 0 3px 0 -1px currentColor;   /* ブラウザの窓のかたち */
+}
+.site-btn:hover { background: #fff; }
+/* できたばかりのときは付せんの黄色で目立たせる（押したら戻る） */
+.site-btn.fresh { background: var(--signal); color: var(--signal-ink); box-shadow: 0 2px 0 #c9a21d, 0 8px 24px rgba(3, 7, 18, .4); }
+.site-btn.fresh:hover { background: #ffdb5c; }

@@ -228,6 +228,7 @@ function openProject(project) {
   }
   selectAgent(project.selected)
   renderApprovals()
+  renderSite(project)
   renderStep(project)
   renderButtons()
   $('projectMenuBtn').focus()
@@ -415,6 +416,7 @@ window.api.onMessage(({ who, type, data }) => {
       renderButtons()
       if (END_STEPS.includes(data)) {
         noteForEnd(project, data)
+        renderSite(project, ['finish', 'half', 'single-finish'].includes(data))
         endRun()
       }
     }
@@ -518,7 +520,11 @@ $('agentForm').onsubmit = (event) => {
   if (current) start(current.selected)
 }
 $('request').oninput = (event) => { if (current) current.teamDraft = event.target.value }
-$('page').oninput = (event) => { if (current) current.page = event.target.value }
+$('page').oninput = (event) => {
+  if (!current) return
+  current.page = event.target.value
+  renderSite(current)
+}
 $('agentRequest').oninput = (event) => { if (current) current.people[current.selected].draft = event.target.value }
 $('request').addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.metaKey && !active) $('startBtn').click()
@@ -1171,6 +1177,26 @@ function answeredNote(id, allow) {
   if (n) Object.assign(n, { answered: true, allow, read: true })
   renderBell()
   renderApprovals()
+}
+
+// ===== 作ったサイトを開くボタン =====
+// サイト（index.html か「確認するページ」）が見つかったときだけ出す
+async function renderSite(project, fresh = false) {
+  if (project !== current) return
+  const url = await window.api.findSite(project.folder, project.page || '')
+  if (project !== current) return
+  if (fresh && url) project.siteFresh = true   // できたばかりは黄色
+  const btn = $('siteBtn')
+  btn.classList.toggle('hidden', !url)
+  btn.classList.toggle('fresh', Boolean(url && project.siteFresh))
+  btn.title = url ? decodeURI(url.replace(/^file:\/\//, '')) + ' をブラウザで開く' : ''
+}
+
+$('siteBtn').onclick = () => {
+  if (!current) return
+  current.siteFresh = false
+  $('siteBtn').classList.remove('fresh')
+  window.api.openSite(current.folder, current.page || '')
 }
 
 // 依頼が終わったときのお知らせ
