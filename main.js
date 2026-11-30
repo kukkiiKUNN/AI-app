@@ -402,7 +402,7 @@ function inTerminal(cmd, args) {
   return ['script', ['-qec', line, '/dev/null']]
 }
 // ターミナルの色や改行の記号をとる
-const cleanText = (text) => text.replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|[\r\x04\x08]/g, '')
+const cleanText = (text) => text.replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\^D|[\r\x04\x08]/g, '')
 
 function run(who, cmd, args, folder, onLine, extraEnv = {}) {
   return new Promise((done) => {
@@ -411,7 +411,9 @@ function run(who, cmd, args, folder, onLine, extraEnv = {}) {
     if (terminal) [cmd, args] = inTerminal(cmd, args)
 
     const group = process.platform !== 'win32'
-    const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: group, stdio: ['ignore', 'pipe', 'pipe'] })
+    // 入力を「空っぽ（/dev/null）」にすると、script が「入力おわり（^D）」を送ってしまい
+    // Copilot・Cursor がすぐ終わる → 入力はつないだまま、何も送らない
+    const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: group, stdio: [terminal ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
     let forceTimer
     const kill = (signal) => {
       if (!p.pid) return
@@ -1717,8 +1719,9 @@ const TOOLS = {
 // 短いコマンドを動かして結果をもらう
 function quick(cmd, args, seconds, terminal = false) {
   return new Promise((done) => {
-    if (terminal && canWrap(cmd)) [cmd, args] = inTerminal(cmd, args)
-    const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const wrapped = terminal && canWrap(cmd)
+    if (wrapped) [cmd, args] = inTerminal(cmd, args)
+    const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, stdio: [wrapped ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
     let out = ''
     const timer = setTimeout(() => { out += '\n（時間切れ）'; p.kill() }, seconds * 1000)
     p.stdout.on('data', (d) => (out += d))
