@@ -67,11 +67,15 @@ function tick(now) {
     vBody += ((want - body) * 55 - vBody * 11) * dt
     body += vBody * dt
   } else {
-    const rest = goal + (hover !== null && goal === 0 ? 12 : 0)
-    vBody += ((goal - body) * 180 - vBody * 17) * dt
+    // 紙全体がいっしょに、軽く1〜2回ゆれて止まる
+    // （先っぽだけがびよんびよんしないように、ふくらみは本体にくっついて早めに消える）
+    const rest = hover !== null && goal === 0 ? 12 : 0
+    vBody += ((goal - body) * 200 - vBody * 15) * dt
     body += vBody * dt
-    vTip += ((rest - tip) * 240 - vTip * 9) * dt    // 先っぽは少しはねる
-    tip += vTip * dt
+    let bulge = tip - body
+    vTip += ((rest - bulge) * 300 - vTip * 26) * dt
+    bulge += vTip * dt
+    tip = body + bulge
   }
   draw()
   requestAnimationFrame(tick)
@@ -80,7 +84,7 @@ function tick(now) {
 function setOpen(open, at) {
   goal = open ? openWidth() : 0
   if (at !== undefined) y = at
-  if (!calm.matches) vTip += open ? 520 : -420     // ボタンで開け閉めしても、ぷるんとさせる
+  if (!calm.matches) vTip += open ? 240 : -180     // ボタンで開け閉めしても、少しふくらませる
   menu.classList.toggle('open', open)
   panel.inert = !open
   button?.setAttribute('aria-expanded', String(open))
@@ -124,7 +128,8 @@ function endDrag(event) {
     if (goal === 0) setOpen(true)          // 左はしを軽くさわったら開く
     return
   }
-  vTip = calm.matches ? 0 : vx * 0.5
+  vTip = 0
+  vBody = calm.matches ? 0 : Math.max(-1500, Math.min(1500, vx * 0.4))   // 指の勢いで、紙全体が少し行きすぎて戻る
   const open = vx > 350 || (vx > -350 && body > openWidth() * 0.4)
   setOpen(open)
 }
