@@ -773,12 +773,15 @@ footer textarea::placeholder { color: #8a94ab; }
   background: var(--paper); font: 700 12px var(--round); color: var(--ink);
 }
 .project-team img { width: 21px; height: 21px; border-radius: 5px; }
-#sideMenu { position: fixed; z-index: 8; left: 0; top: 52px; bottom: 0; width: 0; }
-#sideShape { position: absolute; inset: 0 auto 0 0; width: 255px; height: 100%; pointer-events: none; }
-#sideShape path { fill: var(--night-2); stroke: var(--night-line); stroke-width: 1px; }
-#sideMenuTitle { position: absolute; top: 24px; left: 24px; color: var(--night-text); font: 700 17px var(--round); }
-#sideGrip {
-  position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 24px; height: 64px;
-  padding: 0; border-radius: 0 11px 11px 0; color: var(--night-text); font-size: 21px;
-  background: var(--night-3); border-color: var(--night-line); cursor: ew-resize; touch-action: none;
+#sideMenu { position: fixed; z-index: 8; inset: 0; pointer-events: none; }
+#sidePanel {
+  position: absolute; inset: 0; clip-path: url(#sideMask); pointer-events: auto;
+  background: var(--paper); color: var(--ink); padding: 86px 36px 24px;
 }
+#sidePanel h2 { font: 700 24px var(--round); }
+#sideShape { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#sideEdge {
+  fill: none; stroke: transparent; stroke-width: 28px; pointer-events: stroke;
+  cursor: ew-resize; touch-action: none;
+}
+#sideEdge:focus-visible { outline: none; stroke: var(--night-sub); stroke-width: 3px; }

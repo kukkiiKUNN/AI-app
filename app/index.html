@@ -278,9 +278,12 @@
   </section>
 
   <aside id="sideMenu" aria-label="左メニュー">
-    <svg id="sideShape" aria-hidden="true"><path></path></svg>
-    <h2 id="sideMenuTitle" hidden>メニュー</h2>
-    <button id="sideGrip" type="button" class="ghost" aria-controls="sideMenuTitle" aria-expanded="false" aria-label="左メニューを開く">›</button>
+    <div id="sidePanel" inert><h2>メニュー</h2></div>
+    <svg id="sideShape">
+      <defs><clipPath id="sideMask"><path id="sideMaskPath"></path></clipPath></defs>
+      <path id="sideEdge" role="button" tabindex="0" aria-controls="sidePanel"
+        aria-expanded="false" aria-label="左メニューを開く"></path>
+    </svg>
   </aside>
   <script type="module" src="side-menu.js"></script>
   <script type="module" src="app.js"></script>
