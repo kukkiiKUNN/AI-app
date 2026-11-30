@@ -29,7 +29,6 @@
       </div>
     </div>
     <button id="verBtn" class="ver">v-</button>
-    <button id="setBtn" class="ghost icon-btn" title="設定">⚙️</button>
   </header>
 
   <!-- 設定の小窓 -->
@@ -294,7 +293,18 @@
     <svg id="sideSheet" class="side-sheet" aria-hidden="true"><path></path></svg>
     <div id="sidePanel" class="side-panel" inert>
       <h2>メニュー</h2>
-      <p class="side-empty">ここに載せるものは準備中だよ</p>
+      <nav class="side-list" aria-label="メニュー">
+        <button id="sideProjects" class="side-item">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.5v8.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V8a1.5 1.5 0 0 0-1.5-1.5H10L8.3 4.3a1 1 0 0 0-.8-.3H4a1.5 1.5 0 0 0-1.5 1.5z"/></svg>
+          プロジェクト一覧
+        </button>
+      </nav>
+      <nav class="side-list side-bottom" aria-label="アプリ">
+        <button id="sideSettings" class="side-item">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/><circle cx="10" cy="10" r="5.4"/></svg>
+          設定
+        </button>
+      </nav>
     </div>
     <div id="sideGrab" class="side-grab" title="右に引っぱるとメニュー"></div>
   </aside>

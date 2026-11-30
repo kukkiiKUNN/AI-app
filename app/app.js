@@ -1,5 +1,6 @@
 import { Office, PEOPLE } from './office.js'
 import { makeProjectProgress, renderProjectProgress } from './project-progress.js'
+import { setSideMenu } from './side-menu.js'
 
 const $ = (id) => document.getElementById(id)
 const AGENTS = ['claude', 'codex', 'gemini']
@@ -787,7 +788,7 @@ async function whyMissing(row) {
   const w = await window.api.whereNode()
   row.querySelector('.result').textContent =
     `node: ${w.node || '見つからない'}\n` +
-    'インストール済みなのに見つからないときは、ターミナルで which と打って、出てきた場所を ⚙️ 動き方 の「コマンドの場所」に貼ってね'
+    'インストール済みなのに見つからないときは、ターミナルで which と打って、出てきた場所を 設定 → 動き方 の「コマンドの場所」に貼ってね'
 }
 
 async function checkAccounts() {
@@ -885,7 +886,7 @@ async function loadSettings() {
   return s
 }
 
-$('setBtn').onclick = () => {
+function openSettings() {
   $('setBox').classList.remove('hidden')
   $('saveMsg').textContent = ''
   openTab('account')
@@ -893,6 +894,23 @@ $('setBtn').onclick = () => {
   checkAccounts()
 }
 $('recheckBtn').onclick = checkAccounts
+
+// ===== 左メニューの中身 =====
+$('sideProjects').onclick = () => {
+  setSideMenu(false)
+  if (current) $('projectMenuBtn').click()
+}
+$('sideSettings').onclick = () => {
+  setSideMenu(false)
+  openSettings()
+}
+// 今どの画面か（プロジェクト一覧のときは、そこに印）
+function markSide() {
+  if (current) $('sideProjects').removeAttribute('aria-current')
+  else $('sideProjects').setAttribute('aria-current', 'page')
+}
+new MutationObserver(markSide).observe($('projectMenu'), { attributes: true, attributeFilter: ['class'] })
+markSide()
 $('setClose').onclick = () => $('setBox').classList.add('hidden')
 
 $('setSave').onclick = async () => {
@@ -1491,7 +1509,7 @@ function levelButton() {
   b.textContent = '⚙️ 許可の範囲を変える'
   b.onclick = () => {
     $('bellPanel').classList.add('hidden')
-    $('setBtn').click()
+    openSettings()
     openTab('work')
   }
   return b
