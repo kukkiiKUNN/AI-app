@@ -2,6 +2,15 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.17.1-beta（Claude）
+- **Claude の使用量を、いつでも見られるように**（前は Claude が作業したときだけ。割合も出ないことが多かった）
+  - Claude Code の /usage と同じところ（`https://api.anthropic.com/api/oauth/usage`）から、5時間・1週間（Opus / Sonnet 別があればそれも）の使った割合とリセット時刻を取る（main.js の `fetchClaudeUsage`）
+  - カギは Claude Code のログイン情報（Mac のキーチェーン「Claude Code-credentials」か `~/.claude/.credentials.json`）を読むだけ。どこにも保存しない（`claudeToken`）
+  - 1分ごとに更新（55秒以内は聞きなおさない）。設定 → 使用状況 に「今すぐ更新」
+  - 取れなかったときは理由を出す（ログインしていない／期限切れ＝Claudeを1回動かすと直る／ネットなし）
+  - 公式に説明されているしくみではないので、Anthropic 側が変えると取れなくなるかも。そのときは前と同じ、作業中の rate_limit_event だけになる
+  - 作業中の rate_limit_event で割合が来ないときは、前に取った割合を残す
+
 ## 2026-11-30 v0.17.0-beta（Claude）
 - **設定を、画面いっぱいのページに作り直し**（ChatGPT や Claude の設定みたいな形）
   - 左：「設定」・検索・項目（アカウント／使用状況 ｜ 一般／外観／AIの連携／権限）。右：大きな見出しと、「名前と説明が左、操作が右」の行

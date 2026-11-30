@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker, safeStorage } = require('electron')
-const { spawn, execSync } = require('child_process')
+const { spawn, execSync, execFile } = require('child_process')
 const { randomUUID } = require('crypto')
 const path = require('path')
 const fs = require('fs')
@@ -222,10 +222,12 @@ function saveClaudeLimit(info) {
   if (!info) return
   const name = info.rateLimitType || 'five_hour'
   const used = info.utilization ?? info.used_percentage ?? null
+  const before = usage.claude[name]
   usage.claude[name] = {
     status: info.status,
-    resetAt: toMs(info.resetsAt),
-    used: used === null ? null : (used <= 1 ? used * 100 : used),
+    resetAt: toMs(info.resetsAt) || before?.resetAt || null,
+    // 割合が来ないときは、前に取った割合を残す
+    used: used === null ? (before?.used ?? null) : (used <= 1 ? used * 100 : used),
     time: Date.now(),
   }
   saveUsage()
@@ -302,11 +304,80 @@ function readCodexUsage() {
   return {}
 }
 
-function getUsage() {
-  return { claude: usage.claude, codex: readCodexUsage(), gemini: usage.gemini }
+// Claude: Claude Code の /usage と同じ情報を、ログイン中のカギで取ってくる
+// カギ（トークン）は Mac のキーチェーンか ~/.claude/.credentials.json にある。読むだけで、どこにも保存しない
+function claudeToken() {
+  return new Promise((done) => {
+    if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return done(process.env.CLAUDE_CODE_OAUTH_TOKEN)
+    const fromJson = (text) => {
+      try { return JSON.parse(text).claudeAiOauth?.accessToken || null } catch { return null }
+    }
+    const fromFile = () => {
+      try { return fromJson(fs.readFileSync(path.join(os.homedir(), '.claude', '.credentials.json'), 'utf8')) } catch { return null }
+    }
+    if (process.platform !== 'darwin') return done(fromFile())
+    execFile('security', ['find-generic-password', '-s', 'Claude Code-credentials', '-w'], { timeout: 15000 },
+      (err, out) => done((!err && fromJson(out)) || fromFile()))
+  })
 }
 
-ipcMain.handle('get-usage', () => getUsage())
+let claudeAsked = 0        // 最後に聞きに行った時間（聞きすぎないように）
+let claudeUsageError = ''  // 取れなかった理由（画面に出す）
+
+async function fetchClaudeUsage(force = false) {
+  if (!force && Date.now() - claudeAsked < 55 * 1000) return
+  claudeAsked = Date.now()
+  const token = await claudeToken()
+  if (!token) {
+    claudeUsageError = 'Claude Code にログインしていないみたい'
+    return
+  }
+  try {
+    const res = await fetch('https://api.anthropic.com/api/oauth/usage', {
+      headers: { Authorization: 'Bearer ' + token, 'anthropic-beta': 'oauth-2025-04-20', 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15000),
+    })
+    if (res.status === 401) {
+      claudeUsageError = 'ログインの期限が切れたみたい。Claude を1回動かすと直るよ'
+      return
+    }
+    if (!res.ok) {
+      claudeUsageError = `取れなかったよ（${res.status}）`
+      return
+    }
+    const data = await res.json()
+    const next = {}
+    for (const name of ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet']) {
+      const w = data[name]
+      if (!w || w.utilization == null) continue
+      next[name] = {
+        status: w.utilization >= 100 ? 'rejected' : w.utilization >= 80 ? 'allowed_warning' : 'allowed',
+        resetAt: toMs(w.resets_at),
+        used: w.utilization,
+        time: Date.now(),
+        live: true,
+      }
+    }
+    if (Object.keys(next).length) {
+      usage.claude = next
+      claudeUsageError = ''
+      saveUsage()
+    } else {
+      claudeUsageError = 'このプランでは使用量が出ないみたい'
+    }
+  } catch {
+    claudeUsageError = 'ネットにつながらないみたい'
+  }
+}
+
+function getUsage() {
+  return { claude: usage.claude, codex: readCodexUsage(), gemini: usage.gemini, claudeError: claudeUsageError }
+}
+
+ipcMain.handle('get-usage', async (e, force) => {
+  await fetchClaudeUsage(force === true)
+  return getUsage()
+})
 
 // ===== AIを動かす =====
 // 結果は { ok, text, error }

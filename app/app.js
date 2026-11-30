@@ -1005,7 +1005,7 @@ const WINDOW_NAMES = {
   quota: '上限',
 }
 const EMPTY_TEXT = {
-  claude: 'まだ情報なし（1回動かすと出るよ）',
+  claude: '読みこみ中…',
   codex: 'まだ情報なし（Codexを1回使うと出るよ）',
   gemini: '上限に当たったときだけ出るよ',
 }
@@ -1013,6 +1013,12 @@ const DETAIL_HINT = {
   claude: 'claude の中で /usage と打つと詳しく見られるよ',
   codex: 'codex の中で /status と打つと詳しく見られるよ',
   gemini: 'agy の中で /usage と打つと詳しく見られるよ',
+}
+
+// まだ情報がないときの文（Claude は取れなかった理由も）
+function emptyText(who) {
+  const why = who === 'claude' ? lastUsage?.claudeError : ''
+  return why ? `取れなかった：${why.replace(/[<>&]/g, '')}` : EMPTY_TEXT[who]
 }
 
 // 「16:30にリセット（あと2時間5分）」みたいな文にする
@@ -1058,7 +1064,7 @@ function showUsage(data) {
           <span class="u-reset">${done ? '' : resetText(w.resetAt)}</span>
         </div>`
     }
-    box.innerHTML = (html || `<div class="u-empty">${EMPTY_TEXT[who]}</div>`) +
+    box.innerHTML = (html || `<div class="u-empty">${emptyText(who)}</div>`) +
       `<button class="u-more" title="${DETAIL_HINT[who]}">詳しく</button>`
     box.querySelector('.u-more').onclick = async () => {
       const project = current
@@ -1094,16 +1100,23 @@ function renderSetUsage() {
       return `<div class="srow"><div class="srow-text"><b>${WINDOW_NAMES[name] || name}</b><small>${done ? '' : resetText(w.resetAt) || 'リセットの時間はわからないよ'}</small></div>
         <div class="srow-ctl set-meter"><span class="u-bar"><i class="${tone}" style="width:${left == null ? 100 : left}%"></i></span><b>${label}</b></div></div>`
     }).join('')
-    box.querySelector(`[data-who="${who}"]`).innerHTML = rows || `<div class="srow"><div class="srow-text"><small>${EMPTY_TEXT[who]}</small></div></div>`
+    box.querySelector(`[data-who="${who}"]`).innerHTML = rows || `<div class="srow"><div class="srow-text"><small>${emptyText(who)}</small></div></div>`
   }
   box.querySelectorAll('[data-more]').forEach((b) => (b.onclick = () => window.api.openTerminal(b.dataset.more, 'usage')))
 }
 
-async function refreshUsage() {
-  showUsage(await window.api.getUsage())
+async function refreshUsage(force = false) {
+  showUsage(await window.api.getUsage(force))
 }
 refreshUsage()
-setInterval(refreshUsage, 60 * 1000)   // 1分ごとに更新（残り時間のため）
+setInterval(refreshUsage, 60 * 1000)
+$('usageNow').onclick = async () => {
+  $('usageNow').disabled = true
+  $('usageNow').textContent = '更新中…'
+  await refreshUsage(true).catch(() => {})
+  $('usageNow').disabled = false
+  $('usageNow').textContent = '今すぐ更新'
+}   // 1分ごとに更新（残り時間のため）
 
 
 // ===== モデルと使用量 =====
