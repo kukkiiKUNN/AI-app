@@ -1187,3 +1187,5 @@ footer textarea::placeholder { color: #8a94ab; }
   .lic-item { grid-template-columns: 1fr 1fr; }
   .lic-main, .lic-acts { grid-column: 1 / -1; }
 }
+
+#upBox { z-index: 60; }   /* ロック画面の上にも出す */

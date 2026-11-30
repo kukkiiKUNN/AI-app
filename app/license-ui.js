@@ -56,6 +56,8 @@ $('lockGo').onclick = async () => {
   const r = await useCode($('lockCode').value, $('lockGo'))
   if (r && !r.ok) $('lockMsg').textContent = r.error || 'このコードは使えないよ'
 }
+// ロック中でもアップデートはできるように（設定のボタンと同じ動き）
+$('lockUpdate').onclick = () => $('setUpdate').click()
 $('lockCode').onkeydown = (e) => { if (e.key === 'Enter') $('lockGo').click() }
 $('lockAdminOpen').onclick = () => { $('lockAdmin').classList.toggle('hidden'); $('lockAdminKey').focus() }
 $('lockAdminGo').onclick = async () => {
