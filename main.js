@@ -1003,7 +1003,10 @@ async function askCodex(folder, prompt, shot, edit = null, web = false) {
     if (item.type === 'agent_message' && item.text) { answer = item.text; findEta('codex', item.text) }
     if (item.type === 'command_execution') {
       // サンドボックスに止められたコマンドを覚えておく
-      if (item.status === 'declined' || /Operation not permitted|Read-only file system|sandbox|permission denied/i.test(item.aggregated_output || '')) {
+      // 失敗したコマンドだけを見る（成功したコマンドの出力に「sandbox」などの言葉があっても、止められたわけではない）
+      const failedRun = item.status === 'failed' || (item.exit_code != null && item.exit_code !== 0)
+      const denied = /Operation not permitted|Read-only file system|permission denied|denied by (the )?sandbox|blocked by (the )?sandbox|sandbox (denied|blocked)/i
+      if (item.status === 'declined' || (failedRun && denied.test(item.aggregated_output || ''))) {
         blocked.push(item.command)
       }
       if (commandId === item.id) say('codex', 'doing', 'コマンドの結果を確認してる…')
