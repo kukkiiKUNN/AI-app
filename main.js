@@ -17,21 +17,42 @@ const EDIT_KEYS = ['claudeMode', 'claudeModel', 'codexSandbox', 'codexModel',
   'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github']
 
 // ===== PATH =====
-// アイコンから起動すると PATH が少ないので、よくある場所とターミナルの PATH を足す
+// アイコンから起動すると PATH が少ないので、CLIや node がありそうな場所を足す
+// （Codex は中身が Node.js なので、node が見つからないと動かない）
 const home = os.homedir()
-process.env.PATH = [
+const places = [
   path.join(home, '.local/bin'),
   path.join(home, '.claude/local'),
   path.join(home, '.npm-global/bin'),
+  path.join(home, '.volta/bin'),
+  path.join(home, '.fnm/aliases/default/bin'),
+  path.join(home, '.local/share/fnm/aliases/default/bin'),
+  path.join(home, '.asdf/shims'),
+  path.join(home, '.local/share/mise/shims'),
+  path.join(home, 'Library/pnpm'),
+  path.join(home, '.bun/bin'),
   '/opt/homebrew/bin',
   '/usr/local/bin',
-  process.env.PATH,
-].join(':')
+]
+// nvm で入れた node（新しい順）
 try {
-  const shellPath = execSync('/bin/zsh -ilc "echo __PATH__$PATH"', { timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })
-    .toString().split('__PATH__').pop().trim()
-  if (shellPath) process.env.PATH = shellPath + ':' + process.env.PATH
+  const nvm = path.join(home, '.nvm/versions/node')
+  const versions = fs.readdirSync(nvm).sort((a, b) => (isNewer(a, b) ? -1 : 1))
+  for (const v of versions) places.unshift(path.join(nvm, v, 'bin'))
 } catch {}
+process.env.PATH = [...places, process.env.PATH].join(':')
+
+// ターミナルと同じ PATH ももらう（.zshrc の設定もふくめて）
+for (const shellCmd of ['/bin/zsh -ilc "echo __PATH__$PATH"', '/bin/bash -lc "echo __PATH__$PATH"']) {
+  try {
+    const shellPath = execSync(shellCmd, { timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString().split('__PATH__').pop().trim()
+    if (shellPath) {
+      process.env.PATH = shellPath + ':' + process.env.PATH
+      break
+    }
+  } catch {}
+}
 
 // ===== 窓 =====
 let win
