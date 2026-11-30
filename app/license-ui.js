@@ -3,7 +3,6 @@ import { startBlob, stopBlob } from './lock-blob.js'
 const $ = (id) => document.getElementById(id)
 const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
 const limit = (used, max, unit) => (max ? `${used} / ${max}${unit}` : `${used}${unit}（無制限）`)
-const row = (title, note, ctl = '') => `<div class="srow"><div class="srow-text"><b>${title}</b><small>${note}</small></div><div class="srow-ctl">${ctl}</div></div>`
 
 let state = null
 
@@ -37,12 +36,18 @@ function renderLicense() {
       <div class="license-card license-device">
         <span class="license-symbol">${macIcon}</span><strong>${device}</strong><span class="license-pill">このMac</span>
       </div>
-      <p class="license-hint">チームの実行回数 ${esc(limit(st.usedRuns, st.maxRuns, '回'))}</p>` :
-      st?.needed && !st.ok ? `
-      <h2 class="license-label">ライセンスキー</h2>
-      <div class="license-card license-key"><input id="licCode" aria-label="ライセンスキー" placeholder="AITM-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false">
-        <button id="licGo" class="set-btn" type="button">有効化</button>
-      </div>` : ''}`
+      <p class="license-hint">チームの実行回数 ${esc(limit(st.usedRuns, st.maxRuns, '回'))}</p>` : ''}`
+  const entry = $('licenseEntry')
+  const showEntry = st?.needed && !st.admin
+  entry.classList.toggle('hidden', !showEntry)
+  $('licenseEntrySummary').classList.toggle('hidden', !active)
+  $('licenseEntryTitle').classList.toggle('hidden', Boolean(active))
+  if (showEntry && !active) entry.open = true
+  if (!showEntry) {
+    entry.open = false
+    $('licCode').value = ''
+    $('licCode').dispatchEvent(new Event('input'))
+  }
   if (active) {
     $('licCopy').onclick = async () => {
       try {
@@ -63,9 +68,6 @@ function renderLicense() {
         if ($('licRelease')) $('licRelease').disabled = false
       } finally { pending = false }
     }
-  } else if ($('licGo')) {
-    $('licGo').onclick = () => useCode($('licCode').value, $('licGo'))
-    $('licCode').onkeydown = (e) => { if (e.key === 'Enter') $('licGo').click() }
   }
 }
 
@@ -105,20 +107,23 @@ async function useCode(code, button) {
     $('lockMsg').textContent = 'コードを確認中…'
     $('lockCode').readOnly = true
     mark.setAttribute('d', 'M15 12a5 5 0 1 1 .2-3')
-    for (const id of ['lockAdminOpen', 'lockAdminGo', 'lockUpdate']) $(id).disabled = true
+    for (const id of ['lockAdminGo', 'lockUpdate']) $(id).disabled = true
   }
   try {
     if (refreshJob) await refreshJob
     state = await window.api.licenseActivate(code)
+    if (state.ok && !state.error) {
+      $('licCode').value = ''
+      $('licCode').dispatchEvent(new Event('input'))
+      $('licenseEntry').open = false
+    }
     renderLicense()
     if (fromLock && state.ok && !state.error) await playUnlock()
     showLock()
     if (fromLock && lock.classList.contains('hidden')) {
       $('lockCode').value = ''
       updateComplete()
-      const target = $('setBox').classList.contains('hidden') ? $('folderBtn') :
-        document.querySelector('.set-nav-item[aria-current="page"]')
-      target?.focus()
+      focusUnlocked()
     }
     if (!state.ok && fromLock) $('lockMsg').textContent = state.error || 'このコードは使えないよ'
   } catch {
@@ -128,7 +133,7 @@ async function useCode(code, button) {
     button.disabled = false
     if (fromLock) {
       clearUnlock()
-      for (const id of ['lockAdminOpen', 'lockAdminGo', 'lockUpdate']) $(id).disabled = false
+      for (const id of ['lockAdminGo', 'lockUpdate']) $(id).disabled = false
       if (!lock.classList.contains('hidden')) $('lockCode').focus()
     }
   }
@@ -140,23 +145,71 @@ function updateComplete() {
 }
 function showLock() {
   const locked = state && state.needed && !state.ok
+  const opening = locked && lock.classList.contains('hidden')
   lock.classList.toggle('hidden', !locked)
   if (locked) startBlob($('lockBlob'))
   else stopBlob()
   $('lockMsg').textContent = locked ? (state.error || state.warn || '') : ''
-  if (locked) setTimeout(() => { if (!lock.classList.contains('hidden')) $('lockCode').focus() }, 50)
+  if (opening) $('lockCode').focus()
 }
-$('lockGo').onclick = () => useCode($('lockCode').value, $('lockGo'))
-$('lockCode').oninput = updateComplete
+function focusUnlocked() {
+  const target = $('setBox').classList.contains('hidden') ? $('folderBtn') :
+    document.querySelector('.set-nav-item[aria-current="page"]')
+  target?.focus()
+}
+
+function bindEntry({ code, go, admin, token, enter, message, fromLock = false }) {
+  const input = $(code), submit = $(go), box = $(admin), key = $(token), login = $(enter)
+  const command = () => /^admin$/i.test(input.value.trim())
+  const reveal = () => {
+    const show = command()
+    box.classList.toggle('hidden', !show)
+    submit.setAttribute('aria-expanded', String(show))
+    if (!show) key.value = ''
+  }
+  submit.setAttribute('aria-controls', admin)
+  input.oninput = () => {
+    if (fromLock) updateComplete()
+    reveal()
+  }
+  submit.onclick = () => {
+    if (pending) return
+    if (command()) {
+      reveal()
+      key.focus()
+      return
+    }
+    if (!fromLock && state?.ok) {
+      if (input.value.trim()) $(message).textContent = '別のキーを使うには、先にこのMacで無効化してね。'
+      return
+    }
+    useCode(input.value, submit)
+  }
+  input.onkeydown = (e) => { if (e.key === 'Enter') submit.click() }
+  login.onclick = async () => {
+    if (!command() || pending) return
+    const value = key.value
+    key.value = ''
+    const result = await adminLogin(value, login)
+    if (!result.ok) {
+      $(message).textContent = result.error
+      return
+    }
+    input.value = ''
+    input.dispatchEvent(new Event('input'))
+    if (fromLock && lock.classList.contains('hidden')) focusUnlocked()
+    else $('licenseAdmin').querySelector('summary').focus()
+  }
+  key.onkeydown = (e) => { if (e.key === 'Enter') login.click() }
+  reveal()
+}
+
+bindEntry({ code: 'lockCode', go: 'lockGo', admin: 'lockAdmin', token: 'lockAdminKey',
+  enter: 'lockAdminGo', message: 'lockMsg', fromLock: true })
+bindEntry({ code: 'licCode', go: 'licGo', admin: 'licAdmin', token: 'licAdminKey',
+  enter: 'licAdminGo', message: 'licenseMessage' })
 // ロック中でもアップデートはできるように（設定のボタンと同じ動き）
 $('lockUpdate').onclick = () => $('setUpdate').click()
-$('lockCode').onkeydown = (e) => { if (e.key === 'Enter') $('lockGo').click() }
-$('lockAdminOpen').onclick = () => { $('lockAdmin').classList.toggle('hidden'); $('lockAdminKey').focus() }
-$('lockAdminGo').onclick = async () => {
-  const r = await adminLogin($('lockAdminKey').value, $('lockAdminGo'))
-  if (!r.ok) $('lockMsg').textContent = r.error
-}
-$('lockAdminKey').onkeydown = (e) => { if (e.key === 'Enter') $('lockAdminGo').click() }
 
 // ===== 管理者：コードを作る =====
 let codes = null     // コードの一覧（管理者のときだけ）
@@ -186,21 +239,15 @@ async function adminLogin(key, button) {
 
 function renderAdmin() {
   const box = $('adminRows')
-  if (!state?.needed) {
-    box.innerHTML = row('準備中', 'GAS のサーバーを作って、settings.js の licenseUrl に URL を入れると使えるよ（gas/README.md）')
+  const section = $('licenseAdmin')
+  const authorized = Boolean(state?.needed && state.admin)
+  section.classList.toggle('hidden', !authorized)
+  if (!authorized) {
+    section.open = false
+    box.replaceChildren()
     return
   }
-  if (!state.admin) {
-    box.innerHTML = row('管理者キー', 'コードを作る人だけが使うよ。GAS のスクリプト プロパティ ADMIN_KEY と同じもの',
-      `<input id="adminKey" type="password" autocomplete="off"><button id="adminGo" class="set-btn">入る</button>`)
-    const go = async () => {
-      const r = await adminLogin($('adminKey').value, $('adminGo'))
-      if (!r.ok) box.querySelector('small').textContent = r.error
-    }
-    $('adminGo').onclick = go
-    $('adminKey').onkeydown = (e) => { if (e.key === 'Enter') go() }
-    return
-  }
+  section.open = true
 
   const list = codes || []
   box.innerHTML = `

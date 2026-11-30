@@ -1333,3 +1333,5 @@ footer textarea::placeholder { color: #8a94ab; }
   .lock.unlocking, .lock.unlocking .lock-ripple, .lock.unlocking .lock-glass,
   .lock.unlocking #lockBlob, .lock.checking #lockGo svg { animation: none; }
 }
+
+.license-token { margin-top: 8px; }
