@@ -1321,6 +1321,7 @@ ipcMain.handle('stop', () => {
 ipcMain.handle('license-status', () => license.status())
 ipcMain.handle('license-activate', (e, code) => license.activate(code))
 ipcMain.handle('license-release', () => license.release())
+ipcMain.handle('license-copy', () => license.copyCode())
 ipcMain.handle('admin-login', (e, key) => license.adminLogin(key))
 ipcMain.handle('admin-logout', () => license.adminLogout())
 ipcMain.handle('admin', (e, action, data) => license.admin(action, data && typeof data === 'object' ? data : {}))

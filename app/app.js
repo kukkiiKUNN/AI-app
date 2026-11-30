@@ -811,6 +811,7 @@ function openSection(name) {
   })
   document.querySelectorAll('.set-sec').forEach((sec) => sec.classList.toggle('hidden', sec.dataset.sec !== name))
   document.querySelector('.set-main').scrollTop = 0
+  if (name === 'license') document.dispatchEvent(new Event('license-pane'))
 }
 const openTab = (name) => openSection(OLD_TABS[name] || name)   // 前のタブの名前で呼ばれたとき
 document.querySelectorAll('.set-nav-item').forEach((b) => (b.onclick = () => openSection(b.dataset.sec)))

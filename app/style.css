@@ -1216,7 +1216,7 @@ footer textarea::placeholder { color: #8a94ab; }
 .lock-links { position: relative; display: flex; justify-content: center; gap: 4px; margin-top: 16px; }
 .lock-links button { padding: 8px 12px; border: 0; border-radius: 999px; background: transparent; color: rgba(255, 255, 255, .6); font-size: 12.5px; cursor: pointer; }
 .lock-links button:hover { color: #fff; background: rgba(255, 255, 255, .08); }
-#licRows .srow-ctl input { width: 230px; font-family: var(--code); letter-spacing: .04em; }
+
 .make-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; padding: 16px; margin: 6px 0 14px; background: var(--night-2); border: 1px solid var(--night-line); border-radius: 14px; }
 .make-form label { display: flex; flex-direction: column; gap: 4px; color: var(--night-sub); font-size: 12px; }
 .make-form label small { font-size: 11px; }
@@ -1247,3 +1247,89 @@ footer textarea::placeholder { color: #8a94ab; }
 }
 
 #upBox { z-index: 60; }   /* ロック画面の上にも出す */
+
+/* ライセンス */
+.set-nav-license { margin-top: 10px; }
+.license-page h1 { margin-bottom: 32px; }
+.license-label {
+  margin: 24px 0 9px;
+  color: var(--night-sub);
+  font: 700 13px var(--round);
+}
+.license-card {
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 17px;
+  background: var(--night-2);
+  border: 1px solid var(--night-line);
+  border-radius: 14px;
+}
+.license-card strong { min-width: 0; overflow-wrap: anywhere; }
+.license-status { box-shadow: inset 3px 0 var(--night-line); }
+.license-status:has(.is-active) { box-shadow: inset 3px 0 var(--ok); }
+.license-symbol {
+  display: grid; place-items: center; flex: 0 0 34px; height: 34px;
+  color: var(--night-sub); background: var(--night-3); border-radius: 9px;
+}
+.license-symbol.is-active { color: var(--ok); }
+.license-symbol svg, .license-pill svg {
+  width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+}
+.license-pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 50%; margin-left: auto; padding: 4px 9px;
+  border-radius: 8px; background: var(--night-3); color: var(--night-text); font-size: 12px; overflow-wrap: anywhere;
+}
+.license-pill svg { width: 15px; height: 15px; }
+.license-key { flex-wrap: wrap; }
+.license-key code, .license-key input { flex: 1 1 150px; min-width: 0; font: 600 15px var(--code); }
+.license-key #licRelease { margin-left: auto; }
+.license-devices { display: flex; align-items: center; gap: 8px; }
+.license-hint, .license-message { margin: 10px 2px; color: var(--night-sub); font-size: 13px; line-height: 1.6; }
+.license-message { color: var(--night-text); }
+.license-message:empty { display: none; }
+.license-admin { margin-top: 30px; border-top: 1px solid var(--night-line); padding-top: 16px; }
+.license-admin summary { color: var(--night-sub); cursor: pointer; font-size: 13px; }
+.license-admin[open] summary { margin-bottom: 12px; }
+
+/* 認証成功の波紋と、粒の曲線に沿った切り替え */
+.lock .code-complete { border-color: #d3f6ee; box-shadow: 0 0 16px #77feb82a; }
+.lock.checking #lockGo svg { animation: lock-spin .7s linear infinite; }
+.lock.checking .lock-msg { color: var(--night-sub); }
+.lock.approved .lock-field { border-color: #8dfac2; box-shadow: 0 0 23px #77feb850; }
+.lock.approved #lockGo { background: #9cf4c7; opacity: 1; }
+.lock.approved .lock-msg { color: #a7ffce; }
+.lock-ripple {
+  position: absolute; z-index: 1; left: var(--ripple-x, 50%); top: var(--ripple-y, 50%);
+  width: 130px; height: 130px; border: 2px solid #a2ecca; border-radius: 50%;
+  opacity: 0; pointer-events: none; box-shadow: 0 0 22px #69ffb25c;
+}
+.lock.unlocking { animation: lock-reveal .86s .40s both; }
+.lock.unlocking .lock-ripple { animation: lock-wave .53s ease-out both; }
+.lock.unlocking .lock-glass { animation: lock-glass-out .42s .40s ease-in both; }
+.lock.unlocking #lockBlob { animation: lock-particles-out .88s .38s ease-in both; }
+@keyframes lock-spin { to { transform: rotate(360deg); } }
+@keyframes lock-wave {
+  0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; }
+  22% { opacity: .85; }
+  100% { transform: translate(-50%, -50%) scale(2.6); opacity: 0; }
+}
+@keyframes lock-glass-out { to { transform: scale(.89); opacity: 0; } }
+@keyframes lock-particles-out { to { transform: scale(1.62); } }
+@keyframes lock-reveal {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@supports (clip-path: shape(from 0% 0%, line to 100% 100%, close)) {
+  @keyframes lock-reveal {
+    0% { clip-path: shape(from 0% 0%, line to 100% 0%, curve to 100% 100% with 100% 28% / 100% 72%, line to 0% 100%, close); }
+    48% { clip-path: shape(from 0% 0%, line to 63% 0%, curve to 63% 100% with 4% 28% / 4% 72%, line to 0% 100%, close); }
+    100% { clip-path: shape(from 0% 0%, line to 0% 0%, curve to 0% 100% with 0% 28% / 0% 72%, line to 0% 100%, close); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lock.unlocking, .lock.unlocking .lock-ripple, .lock.unlocking .lock-glass,
+  .lock.unlocking #lockBlob, .lock.checking #lockGo svg { animation: none; }
+}

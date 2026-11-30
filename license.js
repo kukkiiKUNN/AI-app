@@ -3,8 +3,9 @@
 // settings.js の licenseUrl が空のあいだは、製品コードなしで使える
 const fs = require('fs')
 const path = require('path')
+const os = require('os')
 const crypto = require('crypto')
-const { app, safeStorage } = require('electron')
+const { app, safeStorage, clipboard } = require('electron')
 const settings = require('./settings')
 
 const file = () => path.join(app.getPath('userData'), 'license.json')
@@ -52,6 +53,7 @@ function view(saved, extra = {}) {
   const code = saved.code || ''
   return {
     needed: needed(),
+    deviceName: os.hostname().replace(/\.local$/i, '') || 'このMac',
     ok: !needed() || !!saved.okAt,
     code: code ? code.slice(0, 5) + '…' + code.slice(-4) : '',
     maxMacs: saved.maxMacs ?? 0,
@@ -103,20 +105,33 @@ async function activate(code) {
 // このMacからコードを外す（台数が1つ空く）
 async function release() {
   const saved = readSaved()
-  if (saved.code) await ask('release', { code: saved.code })
+  if (saved.code) {
+    const result = await ask('release', { code: saved.code })
+    if (!result.ok) return view(saved, { error: result.error })
+  }
   const mac = saved.mac
   writeSaved({ mac })
   return view({ mac }, { ok: !needed() })
+}
+
+function copyCode() {
+  const { code, okAt } = readSaved()
+  if (!code || !okAt || !needed()) return false
+  clipboard.writeText(code)
+  return true
 }
 
 // チームで実行するたびに1回数える。使えないときは { ok:false, error }
 async function useOnce() {
   if (!needed() || isAdmin()) return { ok: true }
   const saved = readSaved()
-  if (!saved.code) return { ok: false, error: '製品コードを入れてね（⚙️ 設定 → アカウント）' }
+  if (!saved.code) return { ok: false, error: '製品コードを入れてね（⚙️ 設定 → ライセンス）' }
   // 回数の上限がないコードは、サーバーに聞かずに数えるだけ（つながらなくても動く）
   if (!saved.maxRuns) {
-    ask('use', { code: saved.code }).then((r) => { if (r.ok) remember(saved, r) })
+    ask('use', { code: saved.code }).then((r) => {
+      const current = readSaved()
+      if (r.ok && current.okAt && current.code === saved.code) remember(current, r)
+    })
     return { ok: true }
   }
   const r = await ask('use', { code: saved.code })
@@ -157,4 +172,4 @@ async function admin(action, data = {}) {
 }
 const isAdmin = () => !!adminKey()
 
-module.exports = { needed, status, activate, release, useOnce, adminLogin, adminLogout, admin, isAdmin }
+module.exports = { needed, status, activate, release, copyCode, useOnce, adminLogin, adminLogout, admin, isAdmin }

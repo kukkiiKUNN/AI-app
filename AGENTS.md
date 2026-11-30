@@ -22,7 +22,7 @@
 | `app/office.js` | 3D オフィス |
 | `license.js` | 製品コード（GAS に確認、実行の回数を数える、管理者のコード作り） |
 | `gas/license.gs` `gas/README.md` | 製品コードのサーバー（スプレッドシートの GAS）と作り方 |
-| `app/license-ui.js` | 製品コードの画面（ロック画面、設定 → アカウント、管理者） |
+| `app/license-ui.js` | 製品コードの画面（ロック画面、設定 → ライセンス、管理者） |
 | `app/characters.js` | キャラの形（`STYLES` に8種類） |
 | `make-app.sh` | Dock から起動できる「AI Team.app」を作る |
 | `approve-mcp.js` | Claude が途中で「やっていい？」とアプリに聞くための小さな MCP サーバー |

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   licenseStatus: ask('license-status'),
   licenseActivate: ask('license-activate'),
   licenseRelease: ask('license-release'),
+  licenseCopy: ask('license-copy'),
   adminLogin: ask('admin-login'),
   adminLogout: ask('admin-logout'),
   admin: ask('admin'),

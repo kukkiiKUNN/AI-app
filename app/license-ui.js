@@ -1,4 +1,4 @@
-// 製品コードの画面（設定 → アカウント、最初のロック画面、管理者のコード作り）
+// 製品コードの画面（設定 → ライセンス、最初のロック画面、管理者のコード作り）
 import { startBlob, stopBlob } from './lock-blob.js'
 const $ = (id) => document.getElementById(id)
 const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
@@ -7,58 +7,147 @@ const row = (title, note, ctl = '') => `<div class="srow"><div class="srow-text"
 
 let state = null
 
-// ===== 設定 → アカウント の「製品コード」 =====
+// ===== 設定 → ライセンス =====
+const macIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="12" rx="2"/><path d="M3 19h18"/></svg>'
+const checkIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="6"/><path d="m7 12 3 3 6-6"/></svg>'
+
 function renderLicense() {
   const st = state
   const box = $('licRows')
-  if (!st) { box.innerHTML = row('製品コード', '確認中…'); return }
-  if (!st.needed) { box.innerHTML = row('製品コード', '今は製品コードなしで使えるよ'); return }
-  if (st.admin) { box.innerHTML = row('製品コード', '管理者として使っているよ（コードはいらない）'); return }
-
-  if (st.ok && st.code) {
-    const runsLeft = st.maxRuns ? `あと ${Math.max(0, st.maxRuns - st.usedRuns)} 回` : '回数の上限なし'
-    box.innerHTML =
-      row('製品コード', st.warn ? esc(st.warn) : '使えているよ', `<span class="set-value">${esc(st.code)}</span><button id="licRelease" class="set-btn">このMacから外す</button>`) +
-      row('使っているMac', 'このコードを入れているMacの台数', `<span class="set-value">${limit(st.macs, st.maxMacs, '台')}</span>`) +
-      row('チームで実行した回数', runsLeft, `<span class="set-value">${limit(st.usedRuns, st.maxRuns, '回')}</span>`)
-    $('licRelease').onclick = async () => {
-      $('licRelease').disabled = true
-      state = await window.api.licenseRelease()
-      renderLicense()
-      showLock()
+  const active = st?.needed && st.ok && !st.admin && st.code
+  const status = !st ? '確認中…' : !st.needed ? 'コードなしで利用できます' :
+    st.admin ? '管理者として利用中' : active ? 'ライセンス有効' : 'ライセンス未登録'
+  const device = esc(st?.deviceName || 'このMac')
+  box.innerHTML = `
+    <h2 class="license-label">ステータス</h2>
+    <div class="license-card license-status">
+      <span class="license-symbol${active ? ' is-active' : ''}">${checkIcon}</span>
+      <strong>${status}</strong>
+      <span class="license-pill">${macIcon}${device}</span>
+    </div>
+    <p id="licenseMessage" class="license-message">${esc(st?.error || st?.warn || '')}</p>
+    ${active ? `
+      <h2 class="license-label">ライセンスキー</h2>
+      <div class="license-card license-key"><code>${esc(st.code)}</code>
+        <button id="licCopy" class="set-btn" type="button">コピー</button>
+        <button id="licRelease" class="set-btn" type="button">このMacで無効化</button>
+      </div>
+      <p class="license-hint">別のMacに移すときは、ここで無効化してから移行先でキーを入力してね。</p>
+      <h2 class="license-label license-devices">デバイス <span class="license-pill">${esc(limit(st.macs, st.maxMacs, '台'))}</span></h2>
+      <div class="license-card license-device">
+        <span class="license-symbol">${macIcon}</span><strong>${device}</strong><span class="license-pill">このMac</span>
+      </div>
+      <p class="license-hint">チームの実行回数 ${esc(limit(st.usedRuns, st.maxRuns, '回'))}</p>` :
+      st?.needed && !st.ok ? `
+      <h2 class="license-label">ライセンスキー</h2>
+      <div class="license-card license-key"><input id="licCode" aria-label="ライセンスキー" placeholder="AITM-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false">
+        <button id="licGo" class="set-btn" type="button">有効化</button>
+      </div>` : ''}`
+  if (active) {
+    $('licCopy').onclick = async () => {
+      try {
+        $('licenseMessage').textContent = await window.api.licenseCopy() ? 'ライセンスキーをコピーしたよ' : 'コピーできなかったよ'
+      } catch { $('licenseMessage').textContent = 'コピーできなかったよ' }
     }
-    return
+    $('licRelease').onclick = async () => {
+      if (pending || !window.confirm('このMacのライセンスを無効化しますか？')) return
+      $('licRelease').disabled = true
+      pending = true
+      try {
+        if (refreshJob) await refreshJob
+        state = await window.api.licenseRelease()
+        renderLicense()
+        showLock()
+      } catch {
+        $('licenseMessage').textContent = '無効化できなかったよ。もう一度試してね。'
+        if ($('licRelease')) $('licRelease').disabled = false
+      } finally { pending = false }
+    }
+  } else if ($('licGo')) {
+    $('licGo').onclick = () => useCode($('licCode').value, $('licGo'))
+    $('licCode').onkeydown = (e) => { if (e.key === 'Enter') $('licGo').click() }
   }
+}
 
-  box.innerHTML = row('製品コード', st.error ? esc(st.error) : 'アプリを使うためのコードを入れてね',
-    `<input id="licCode" placeholder="AITM-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"><button id="licGo" class="set-btn">使う</button>`)
-  $('licGo').onclick = () => useCode($('licCode').value, $('licGo'))
-  $('licCode').onkeydown = (e) => { if (e.key === 'Enter') useCode($('licCode').value, $('licGo')) }
+let pending = false
+let refreshJob
+const lock = $('lockBox')
+const field = lock.querySelector('.lock-field')
+const mark = $('lockGo').querySelector('svg path')
+const arrow = mark.getAttribute('d')
+
+function clearUnlock() {
+  lock.classList.remove('checking', 'approved', 'unlocking')
+  lock.removeAttribute('aria-busy')
+  mark.setAttribute('d', arrow)
+  $('lockCode').readOnly = false
+}
+
+async function playUnlock() {
+  const rect = field.getBoundingClientRect()
+  lock.style.setProperty('--ripple-x', rect.left + rect.width / 2 + 'px')
+  lock.style.setProperty('--ripple-y', rect.top + rect.height / 2 + 'px')
+  lock.classList.remove('checking')
+  lock.classList.add('approved', 'unlocking')
+  mark.setAttribute('d', 'M4.5 10l3.7 3.7 7.5-7.5')
+  $('lockMsg').textContent = '認証できたよ'
+  await Promise.allSettled(lock.getAnimations().map((a) => a.finished))
 }
 
 async function useCode(code, button) {
-  if (!code.trim()) return
+  if (pending || !code.trim()) return
+  pending = true
+  const fromLock = button === $('lockGo')
   button.disabled = true
-  state = await window.api.licenseActivate(code)
-  button.disabled = false
-  renderLicense()
-  showLock()
-  return state
+  if (fromLock) {
+    lock.classList.add('checking')
+    lock.setAttribute('aria-busy', 'true')
+    $('lockMsg').textContent = 'コードを確認中…'
+    $('lockCode').readOnly = true
+    mark.setAttribute('d', 'M15 12a5 5 0 1 1 .2-3')
+    for (const id of ['lockAdminOpen', 'lockAdminGo', 'lockUpdate']) $(id).disabled = true
+  }
+  try {
+    if (refreshJob) await refreshJob
+    state = await window.api.licenseActivate(code)
+    renderLicense()
+    if (fromLock && state.ok && !state.error) await playUnlock()
+    showLock()
+    if (fromLock && lock.classList.contains('hidden')) {
+      $('lockCode').value = ''
+      updateComplete()
+      const target = $('setBox').classList.contains('hidden') ? $('folderBtn') :
+        document.querySelector('.set-nav-item[aria-current="page"]')
+      target?.focus()
+    }
+    if (!state.ok && fromLock) $('lockMsg').textContent = state.error || 'このコードは使えないよ'
+  } catch {
+    (fromLock ? $('lockMsg') : $('licenseMessage')).textContent = 'コードを確認できなかったよ。もう一度試してね。'
+  } finally {
+    pending = false
+    button.disabled = false
+    if (fromLock) {
+      clearUnlock()
+      for (const id of ['lockAdminOpen', 'lockAdminGo', 'lockUpdate']) $(id).disabled = false
+      if (!lock.classList.contains('hidden')) $('lockCode').focus()
+    }
+  }
 }
 
 // ===== ロック画面 =====
+function updateComplete() {
+  field.classList.toggle('code-complete', /^AITM(?:-[A-Z0-9]{4}){3}$/i.test($('lockCode').value.trim()))
+}
 function showLock() {
   const locked = state && state.needed && !state.ok
-  $('lockBox').classList.toggle('hidden', !locked)
+  lock.classList.toggle('hidden', !locked)
   if (locked) startBlob($('lockBlob'))
   else stopBlob()
   $('lockMsg').textContent = locked ? (state.error || state.warn || '') : ''
-  if (locked) setTimeout(() => $('lockCode').focus(), 50)
+  if (locked) setTimeout(() => { if (!lock.classList.contains('hidden')) $('lockCode').focus() }, 50)
 }
-$('lockGo').onclick = async () => {
-  const r = await useCode($('lockCode').value, $('lockGo'))
-  if (r && !r.ok) $('lockMsg').textContent = r.error || 'このコードは使えないよ'
-}
+$('lockGo').onclick = () => useCode($('lockCode').value, $('lockGo'))
+$('lockCode').oninput = updateComplete
 // ロック中でもアップデートはできるように（設定のボタンと同じ動き）
 $('lockUpdate').onclick = () => $('setUpdate').click()
 $('lockCode').onkeydown = (e) => { if (e.key === 'Enter') $('lockGo').click() }
@@ -75,15 +164,24 @@ let sheetUrl = ''    // 記録しているスプレッドシート
 let made = []        // 今作ったコード
 
 async function adminLogin(key, button) {
+  if (pending) return { ok: false, error: '確認が終わるまで待ってね' }
+  pending = true
   button.disabled = true
-  const r = await window.api.adminLogin(key)
-  button.disabled = false
-  if (r.ok) {
-    codes = r.codes
-    sheetUrl = r.sheetUrl || ''
-    await refresh()
+  try {
+    if (refreshJob) await refreshJob
+    const r = await window.api.adminLogin(key)
+    if (r.ok) {
+      codes = r.codes
+      sheetUrl = r.sheetUrl || ''
+      await refresh()
+    }
+    return r
+  } catch {
+    return { ok: false, error: '管理者として入れなかったよ。もう一度試してね。' }
+  } finally {
+    pending = false
+    button.disabled = false
   }
-  return r
 }
 
 function renderAdmin() {
@@ -185,9 +283,13 @@ async function refresh() {
   showLock()
 }
 
-// 設定の「アカウント」を開いたときにも新しくする
-document.addEventListener('click', (e) => {
-  if (e.target.closest('.set-nav-item[data-sec=account], #sideSettings')) refresh()
-})
+function refreshLicense() {
+  if (pending || refreshJob) return
+  refreshJob = refresh().catch(() => {
+    const message = $('licenseMessage')
+    if (message) message.textContent = 'ライセンスの状態を確認できなかったよ'
+  }).finally(() => { refreshJob = null })
+}
+document.addEventListener('license-pane', refreshLicense)
 renderLicense()
-refresh()
+refreshLicense()
