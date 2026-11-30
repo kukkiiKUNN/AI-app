@@ -48,8 +48,8 @@
         <p class="set-group">アプリ</p>
         <button class="set-nav-item" data-sec="general" data-words="一般 制限時間 修正 上限 メール 通知 Resend GitHub"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><circle cx="10" cy="10" r="5.4"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>一般</button>
         <button class="set-nav-item" data-sec="look" data-words="外観 キャラクター デザイン 見た目"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2"/><path d="M10 2.5v1.8M10 15.7v1.8M2.5 10h1.8M15.7 10h1.8M4.7 4.7l1.3 1.3M14 14l1.3 1.3M4.7 15.3L6 14M14 6l1.3-1.3"/></svg>外観</button>
-        <button class="set-nav-item" data-sec="ai" data-words="AIの連携 ログイン ログアウト インストール テスト モデル 思考量 担当 コマンド 場所 Claude Codex Gemini"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5.5" height="5.5" rx="1.5"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.5"/><rect x="7.2" y="11.5" width="5.5" height="5.5" rx="1.5"/><path d="M8.5 5.7h3M6 8.5l2 3M14 8.5l-2 3"/></svg>AIの連携</button>
-        <button class="set-nav-item" data-sec="permission" data-words="権限 許可 範囲 フルアクセス Claude Codex Gemini"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l6 2.3v4.6c0 3.8-2.5 6.6-6 8.1-3.5-1.5-6-4.3-6-8.1V4.8z"/><path d="M7.5 10l1.8 1.8 3.4-3.6"/></svg>権限</button>
+        <button class="set-nav-item" data-sec="ai" data-words="AIの連携 ログイン ログアウト インストール テスト モデル 思考量 担当 コマンド 場所 Claude Codex Gemini Copilot Cursor Qwen Kimi"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="5.5" height="5.5" rx="1.5"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.5"/><rect x="7.2" y="11.5" width="5.5" height="5.5" rx="1.5"/><path d="M8.5 5.7h3M6 8.5l2 3M14 8.5l-2 3"/></svg>AIの連携</button>
+        <button class="set-nav-item" data-sec="permission" data-words="権限 許可 範囲 フルアクセス Claude Codex Gemini Copilot Cursor Qwen Kimi"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l6 2.3v4.6c0 3.8-2.5 6.6-6 8.1-3.5-1.5-6-4.3-6-8.1V4.8z"/><path d="M7.5 10l1.8 1.8 3.4-3.6"/></svg>権限</button>
       </nav>
       <p id="setNoHit" class="set-nohit hidden">見つからないよ</p>
     </aside>
@@ -103,7 +103,7 @@
             <button id="recheckBtn" class="set-icon-btn" aria-label="ログインをもう一回チェック" title="ログインをもう一回チェック"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.4 1.6v3h-3"/></svg></button>
           </div>
         </div>
-        <p class="set-lead">ログインしているAIが「使えるAI」。どのAIを使うかは、プロジェクトごとに決めるよ</p>
+        <p class="set-lead">ログインしているAIが「使えるAI」。どのAIにどの役割をまかせるかは、プロジェクトごとに決めるよ</p>
         <h3 class="set-sub" id="aiOnHead">使えるAI</h3>
         <div id="aiOn" class="ai-list"></div>
         <p id="aiOnEmpty" class="set-note hidden">まだないよ。下のAIの「>」からインストールやログインをしてね</p>
@@ -166,9 +166,81 @@
             <div class="srow"><div class="srow-text"><b>コマンドの場所</b><small>ふつうは空欄でOK。見つからないときだけ <code>which agy</code> の結果を貼ってね</small></div><div class="srow-ctl"><input data-key="agyPath" placeholder="空欄で自動"></div></div>
           </div>
         </article>
+        <article id="acc-copilot" class="ai-item" data-who="copilot" style="--c:#8b5cf6">
+          <div class="ai-head">
+            <div class="face">C</div>
+            <div class="ai-text"><b>Copilot<small>copilot</small></b><span class="ai-desc">GitHub Copilot CLI で動く。いろいろなモデルを選べる</span><span class="state">確認中…</span></div>
+            <button class="ai-open" aria-expanded="false" aria-label="Copilot の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+          </div>
+          <div class="ai-detail hidden">
+            <div class="ai-btns btns">
+              <button class="set-btn" data-do="install">インストール</button>
+              <button class="set-btn" data-do="login">ログイン</button>
+              <button class="set-btn" data-do="logout">ログアウト</button>
+              <button class="set-btn" data-do="test">テスト</button>
+            </div>
+            <div class="result"></div>
+            <div class="srow"><div class="srow-text"><b>モデル（標準）</b><small>使いたいモデルの名前。空欄ならいつものモデル</small></div><div class="srow-ctl"><input data-key="copilotModel" placeholder="空欄でいつもの"></div></div>
+            <div class="srow"><div class="srow-text"><b>コマンドの場所</b><small>ふつうは空欄でOK。見つからないときだけ <code>which copilot</code> の結果を貼ってね</small></div><div class="srow-ctl"><input data-key="copilotPath" placeholder="空欄で自動"></div></div>
+          </div>
+        </article>
+        <article id="acc-cursor" class="ai-item" data-who="cursor" style="--c:#b8c0cc">
+          <div class="ai-head">
+            <div class="face">C</div>
+            <div class="ai-text"><b>Cursor<small>cursor-agent</small></b><span class="ai-desc">Cursor CLI で動く。Cursor のプランのモデルを使える</span><span class="state">確認中…</span></div>
+            <button class="ai-open" aria-expanded="false" aria-label="Cursor の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+          </div>
+          <div class="ai-detail hidden">
+            <div class="ai-btns btns">
+              <button class="set-btn" data-do="install">インストール</button>
+              <button class="set-btn" data-do="login">ログイン</button>
+              <button class="set-btn" data-do="logout">ログアウト</button>
+              <button class="set-btn" data-do="test">テスト</button>
+            </div>
+            <div class="result"></div>
+            <div class="srow"><div class="srow-text"><b>モデル（標準）</b><small>使いたいモデルの名前。空欄ならいつものモデル</small></div><div class="srow-ctl"><input data-key="cursorModel" placeholder="空欄でいつもの"></div></div>
+            <div class="srow"><div class="srow-text"><b>コマンドの場所</b><small>ふつうは空欄でOK。見つからないときだけ <code>which cursor-agent</code> の結果を貼ってね</small></div><div class="srow-ctl"><input data-key="cursorPath" placeholder="空欄で自動"></div></div>
+          </div>
+        </article>
+        <article id="acc-qwen" class="ai-item" data-who="qwen" style="--c:#ec4899">
+          <div class="ai-head">
+            <div class="face">Q</div>
+            <div class="ai-text"><b>Qwen<small>qwen（Qwen Code）</small></b><span class="ai-desc">Alibaba の Qwen Code で動く。別の目線のレビューに</span><span class="state">確認中…</span></div>
+            <button class="ai-open" aria-expanded="false" aria-label="Qwen の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+          </div>
+          <div class="ai-detail hidden">
+            <div class="ai-btns btns">
+              <button class="set-btn" data-do="install">インストール</button>
+              <button class="set-btn" data-do="login">ログイン</button>
+              <button class="set-btn" data-do="logout">ログアウト</button>
+              <button class="set-btn" data-do="test">テスト</button>
+            </div>
+            <div class="result"></div>
+            <div class="srow"><div class="srow-text"><b>モデル（標準）</b><small>使いたいモデルの名前。空欄ならいつものモデル</small></div><div class="srow-ctl"><input data-key="qwenModel" placeholder="空欄でいつもの"></div></div>
+            <div class="srow"><div class="srow-text"><b>コマンドの場所</b><small>ふつうは空欄でOK。見つからないときだけ <code>which qwen</code> の結果を貼ってね</small></div><div class="srow-ctl"><input data-key="qwenPath" placeholder="空欄で自動"></div></div>
+          </div>
+        </article>
+        <article id="acc-kimi" class="ai-item" data-who="kimi" style="--c:#22c5dd">
+          <div class="ai-head">
+            <div class="face">K</div>
+            <div class="ai-text"><b>Kimi<small>kimi（Kimi Code）</small></b><span class="ai-desc">Moonshot AI の Kimi Code で動く。長い文章や大きなコードが得意</span><span class="state">確認中…</span></div>
+            <button class="ai-open" aria-expanded="false" aria-label="Kimi の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+          </div>
+          <div class="ai-detail hidden">
+            <div class="ai-btns btns">
+              <button class="set-btn" data-do="install">インストール</button>
+              <button class="set-btn" data-do="login">ログイン</button>
+              <button class="set-btn" data-do="logout">ログアウト</button>
+              <button class="set-btn" data-do="test">テスト</button>
+            </div>
+            <div class="result"></div>
+            <div class="srow"><div class="srow-text"><b>モデル（標準）</b><small>使いたいモデルの名前。空欄ならいつものモデル</small></div><div class="srow-ctl"><input data-key="kimiModel" placeholder="空欄でいつもの"></div></div>
+            <div class="srow"><div class="srow-text"><b>コマンドの場所</b><small>ふつうは空欄でOK。見つからないときだけ <code>which kimi</code> の結果を貼ってね</small></div><div class="srow-ctl"><input data-key="kimiPath" placeholder="空欄で自動"></div></div>
+          </div>
+        </article>
         </div>
 
-        <h3 class="set-sub">チームの担当</h3>
+        <h3 class="set-sub">はじめの編成（新しいプロジェクト用）</h3>
         <div id="roleFields" class="set-roles"></div>
         <p id="roleHint" class="set-note" aria-live="polite"></p>
       </section>
@@ -182,6 +254,14 @@
         <div class="srow"><div class="srow-text"><b>許可の範囲</b><small class="level-hint" data-for="codexLevel"></small></div><div class="srow-ctl"><select data-key="codexLevel" class="level-select"><option value="ask" data-hint="読むだけ。書いたりコマンドが必要になったら止まって 🔔 で知らせるよ（途中で聞けないAIなので）">すべて許可が必要</option><option value="important" data-hint="フォルダの中なら書き換え・コマンドOK。外に出る操作は止まって 🔔 で知らせるよ">重要なものだけ（おすすめ）</option><option value="full" data-hint="サンドボックスなしで何でもやるよ（注意）">フルアクセス</option></select></div></div>
         <h3 class="set-sub"><span class="dot" style="--c:#5b8cff"></span>Gemini</h3>
         <div class="srow"><div class="srow-text"><b>許可の範囲</b><small class="level-hint" data-for="geminiLevel"></small></div><div class="srow-ctl"><select data-key="geminiLevel" class="level-select"><option value="ask" data-hint="考えるだけ。書き換えやコマンドが必要になったら止まって 🔔 で知らせるよ（途中で聞けないAIなので）">すべて許可が必要</option><option value="important" data-hint="書き換えはOK。許可リストにないコマンドは止まって 🔔 で知らせるよ">重要なものだけ（おすすめ）</option><option value="full" data-hint="何でも聞かずにやるよ（注意）">フルアクセス</option></select></div></div>
+              <h3 class="set-sub"><span class="dot" style="--c:#8b5cf6"></span>Copilot</h3>
+        <div class="srow"><div class="srow-text"><b>許可の範囲</b><small class="level-hint" data-for="copilotLevel"></small></div><div class="srow-ctl"><select data-key="copilotLevel" class="level-select"><option value="ask" data-hint="読むだけ（ファイルの書き込みを止める）">すべて許可が必要</option><option value="important" data-hint="作る担当のときは書き換えOK。確認担当のときは読むだけ">重要なものだけ（おすすめ）</option><option value="full" data-hint="何でも聞かずにやるよ（注意）">フルアクセス</option></select></div></div>
+        <h3 class="set-sub"><span class="dot" style="--c:#b8c0cc"></span>Cursor</h3>
+        <div class="srow"><div class="srow-text"><b>許可の範囲</b><small class="level-hint" data-for="cursorLevel"></small></div><div class="srow-ctl"><select data-key="cursorLevel" class="level-select"><option value="ask" data-hint="書き換えは提案だけ（実際には書かない）">すべて許可が必要</option><option value="important" data-hint="作る担当のときは書き換えOK。確認担当のときは提案だけ">重要なものだけ（おすすめ）</option><option value="full" data-hint="何でも聞かずにやるよ（注意）">フルアクセス</option></select></div></div>
+        <h3 class="set-sub"><span class="dot" style="--c:#ec4899"></span>Qwen</h3>
+        <div class="srow"><div class="srow-text"><b>許可の範囲</b><small class="level-hint" data-for="qwenLevel"></small></div><div class="srow-ctl"><select data-key="qwenLevel" class="level-select"><option value="ask" data-hint="計画を立てるだけ（書き換えない）">すべて許可が必要</option><option value="important" data-hint="書き換えはOK。コマンドなど許可が必要なものは止まる">重要なものだけ（おすすめ）</option><option value="full" data-hint="何でも聞かずにやるよ（注意）">フルアクセス</option></select></div></div>
+        <h3 class="set-sub"><span class="dot" style="--c:#22c5dd"></span>Kimi</h3>
+        <div class="srow"><div class="srow-text"><b>許可の範囲</b><small class="level-hint" data-for="kimiLevel"></small></div><div class="srow-ctl"><select data-key="kimiLevel" class="level-select"><option value="ask" data-hint="Kimi は画面なしだと自動で許可するので、指示文で「書き換えないで」と伝えるだけ">すべて許可が必要</option><option value="important" data-hint="Kimi は画面なしだと自動で許可するモードで動くよ">重要なものだけ（おすすめ）</option><option value="full" data-hint="Kimi は画面なしだと自動で許可するモードで動くよ">フルアクセス</option></select></div></div>
       </section>
 
       <div id="saveMsg" class="set-toast" role="status"></div>
@@ -214,8 +294,26 @@
         </div>
       </div>
 
-      <h3>使うAI</h3>
-      <p class="hint">スイッチをオンにしたAIが、このプロジェクトで働くよ。人数を増やすと3Dオフィスに社員が増える（中で動くAIは1人ずつ）。モデルの「標準」は 設定 → AIの連携 の値だよ。</p>
+      <h3>チームの編成</h3>
+      <p class="hint">下のAIを、色のついた役割の場所にドラッグしてね（クリックでも入れられる）。作る担当は1人だけ、確認の担当は何人でもOK。</p>
+      <div id="aiPalette" class="ai-palette" aria-label="AIの一覧"></div>
+      <div id="roleZones" class="role-zones">
+        <section class="zone" data-role="build" aria-label="作る担当">
+          <div class="zone-head"><b class="zone-name"></b><small>1人だけ</small></div>
+          <div class="zone-drop" data-role="build"></div>
+        </section>
+        <section class="zone" data-role="review" aria-label="1つ目の確認">
+          <div class="zone-head"><b class="zone-name"></b><small>何人でも</small></div>
+          <div class="zone-drop" data-role="review"></div>
+        </section>
+        <section class="zone" data-role="visual" aria-label="2つ目の確認">
+          <div class="zone-head"><b class="zone-name"></b><small>何人でも</small></div>
+          <div class="zone-drop" data-role="visual"></div>
+        </section>
+      </div>
+      <div id="chipMenu" class="chip-menu hidden" role="menu"></div>
+      <h3 class="team-set-title">AIごとの設定</h3>
+      <p class="hint">人数を増やすと3Dオフィスに社員が増える（見た目だけ。AIが4つ以上のときは出ない）。モデルの「標準」は 設定 → AIの連携 の値だよ。</p>
       <div id="teamRows" class="team-rows"></div>
 
       <p id="projMsg" class="up-msg" role="status"></p>

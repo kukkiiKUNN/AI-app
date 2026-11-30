@@ -38,6 +38,10 @@
   --claude: #d97757;
   --codex: #10a37f;
   --gemini: #5b8cff;
+  --copilot: #8b5cf6;
+  --cursor: #b8c0cc;
+  --qwen: #ec4899;
+  --kimi: #22c5dd;
 
   /* 文字 */
   --round: "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", ui-rounded, "Hiragino Sans", sans-serif;
@@ -1082,3 +1086,63 @@ footer textarea::placeholder { color: #8a94ab; }
 /* 背景が切りかわるときの、ふわっ */
 #office { transition: opacity .26s; }
 #office.swap { opacity: 0; }
+
+/* ===== チームの編成：役割の場所にAIをドラッグ ===== */
+#projBox .modal-card { position: relative; }
+.ai-palette { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; background: var(--paper-3); border-radius: 14px; min-height: 64px; }
+.pal-item { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.pal-item small { min-height: 14px; color: var(--ink-sub); font-size: 10.5px; }
+.pal-item.used .ai-chip { box-shadow: inset 0 0 0 2px var(--c); }
+.pal-setting { padding: 2px 8px; border: 0; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 10.5px; }
+.ai-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px 5px 5px;
+  background: #fff; border: 1px solid var(--paper-line); border-radius: 999px; color: var(--ink);
+  font: 700 12.5px var(--round); cursor: grab; user-select: none;
+}
+.ai-chip .pa-icon { width: 26px; height: 26px; border-radius: 50%; font-size: 12px; }
+.ai-chip .pa-icon img { width: 18px; height: 18px; }
+.ai-chip:hover { border-color: var(--c); }
+.ai-chip:active { cursor: grabbing; }
+.ai-chip.dragging { opacity: .4; }
+.ai-chip.bad { cursor: pointer; opacity: .55; filter: grayscale(.6); }
+.ai-chip:focus-visible { outline: 3px solid #7f9fd8; outline-offset: 1px; }
+.chip-x { margin-left: 2px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; color: var(--ink-sub); font-size: 13px; line-height: 1; }
+.chip-x:hover { background: var(--paper-3); color: #b42318; }
+
+/* 3つの役割の場所（色分け） */
+.role-zones { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.zone {
+  --z: #ffd23f; --zbg: #fff8dc;
+  display: flex; flex-direction: column; min-height: 132px; padding: 10px; border-radius: 14px;
+  background: var(--zbg); border: 2px dashed color-mix(in srgb, var(--z) 70%, #fff); transition: transform .15s, box-shadow .15s, border-color .15s;
+}
+.zone[data-role="review"] { --z: #10a37f; --zbg: #e4f6ef; }
+.zone[data-role="visual"] { --z: #5b8cff; --zbg: #e7eeff; }
+.zone-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; }
+.zone-head b { font: 700 13.5px var(--round); color: var(--ink); }
+.zone-head b::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--z); }
+.zone-head small { color: var(--ink-sub); font-size: 11px; }
+.zone-drop { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
+.zone-empty { margin: auto; color: var(--ink-sub); font-size: 11.5px; text-align: center; }
+.zone.can-drop { border-style: solid; }
+.zone.over { transform: translateY(-2px); box-shadow: 0 0 0 4px color-mix(in srgb, var(--z) 35%, transparent); border-color: var(--z); }
+@media (max-width: 760px) { .role-zones { grid-template-columns: 1fr; } }
+
+/* クリックしたときの「どこに入れる？」 */
+.chip-menu {
+  position: absolute; z-index: 5; min-width: 200px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  background: #fff; border: 1px solid var(--paper-line); border-radius: 12px; box-shadow: 0 12px 30px rgba(3, 7, 18, .25);
+}
+.chip-menu p { margin: 4px 8px 6px; color: var(--ink-sub); font-size: 11.5px; }
+.chip-menu button { padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); text-align: left; font-weight: 700; }
+.chip-menu button::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 3px; background: #ffd23f; }
+.chip-menu .put-review::before { background: #10a37f; }
+.chip-menu .put-visual::before { background: #5b8cff; }
+.chip-menu button:hover, .chip-menu button:focus-visible { background: var(--paper-3); }
+
+/* AIごとの設定：入ったAIの行が「にゅっ」と出る */
+.team-set-title { margin-top: 10px; }
+.pa-row.enter { animation: pa-in .4s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes pa-in { from { opacity: 0; transform: translateY(-8px) scaleY(.85); } }
+@media (prefers-reduced-motion: reduce) { .pa-row.enter { animation: none; } .zone { transition: none; } }
+#projBox .modal-card > * { flex-shrink: 0; }

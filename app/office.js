@@ -9,13 +9,21 @@ const SEATS = {
   build: { job: '実装', x: 0, z: -0.6 },
   visual: { job: '画面チェック', x: 3.5, z: 0.5 },
 }
-const DEFAULT_ROLES = { build: 'claude', review: 'codex', visual: 'gemini' }
+const DEFAULT_ROLES = { build: 'claude', review: ['codex'], visual: ['gemini'] }
 
+// 使えるAI（色は3Dの社員・タブ・アイコンの色）
 export const PEOPLE = {
-  codex: { name: 'Codex', job: SEATS.review.job, color: 0x10a37f },
   claude: { name: 'Claude', job: SEATS.build.job, color: 0xd97757 },
+  codex: { name: 'Codex', job: SEATS.review.job, color: 0x10a37f },
   gemini: { name: 'Gemini', job: SEATS.visual.job, color: 0x5b8cff },
+  copilot: { name: 'Copilot', job: '', color: 0x8b5cf6 },
+  cursor: { name: 'Cursor', job: '', color: 0xb8c0cc },
+  qwen: { name: 'Qwen', job: '', color: 0xec4899 },
+  kimi: { name: 'Kimi', job: '', color: 0x22c5dd },
 }
+
+// 確認の担当がたくさんいるときの席（左が1つ目の確認、右が2つ目の確認）
+const SIDE_SLOTS = [[3.4, 0.5], [5.6, 1.5], [4.3, 3.5], [2.0, 3.7]]
 
 const STATE_TEXT = { idle: '待機中', work: '作業中', wait: 'レビュー待ち', done: '完了', error: 'エラー' }
 
@@ -332,7 +340,8 @@ export class Office {
     g.fillText(w.info.name, 40, 100)
     g.fillStyle = '#9aa0b4'
     g.font = '32px -apple-system, "Hiragino Sans", sans-serif'
-    g.fillText((w.soloJob || this.jobs?.[w.role] || SEATS[w.role].job) + ' 担当', 40, 150)
+    g.font = (w.jobs?.length > 1 ? '26px' : '32px') + ' -apple-system, "Hiragino Sans", sans-serif'
+    g.fillText(this.jobText(w) + ' 担当', 40, 150)
 
     g.fillStyle = w.state === 'error' ? '#ff6b6b' : c
     g.font = 'bold 36px -apple-system, "Hiragino Sans", sans-serif'
@@ -342,33 +351,71 @@ export class Office {
   }
 
   // ----- 外から呼ぶもの -----
-  setAppearance(style, roles) {
-    const roleList = Object.keys(SEATS)
-    const providers = roleList.map(role => roles?.[role])
-    if (!providers.every(who => Object.hasOwn(PEOPLE, who)) || new Set(providers).size !== roleList.length) {
-      roles = DEFAULT_ROLES
-    }
-    style = style === 'retro' ? 'retro' : 'mini'
-    for (const role of roleList) {
-      const w = this.workers[roles[role]]
-      if (w.role === role && w.style === style) continue
+  // 担当の名前（2つ以上なら「・」でつなぐ）
+  jobText(w) {
+    const list = (w.jobs?.length ? w.jobs : [w.role || 'build']).map((role) => this.jobs?.[role] || SEATS[role].job)
+    return list.join('・')
+  }
 
-      const { x, z } = SEATS[role]
-      w.group.position.set(x, 0, z)
-      w.group.rotation.y = -x * 0.09
-      if (w.body) {
-        w.group.remove(w.body)
-        disposeCharacter(w.body)
+  // roles = { build: 'claude', review: ['codex', ...], visual: ['gemini', ...] }
+  // 作る担当はまん中の奥、1つ目の確認は左、2つ目の確認は右に並べる
+  setAppearance(style, roles) {
+    if (!roles || !Object.hasOwn(PEOPLE, roles.build)) roles = DEFAULT_ROLES
+    const review = (roles.review || []).filter((who) => Object.hasOwn(PEOPLE, who))
+    const visual = (roles.visual || []).filter((who) => Object.hasOwn(PEOPLE, who))
+    style = style === 'retro' ? 'retro' : 'mini'
+
+    // だれがどの担当か（1人で何個も持つこともある）
+    const jobs = {}
+    const add = (who, role) => { (jobs[who] ||= []).includes(role) || jobs[who].push(role) }
+    add(roles.build, 'build')
+    review.forEach((who) => add(who, 'review'))
+    visual.forEach((who) => add(who, 'visual'))
+
+    // 席を決める。最初に持った担当の場所に座る
+    const seats = { [roles.build]: { role: 'build', x: 0, z: -0.6 } }
+    const left = []
+    const right = []
+    for (const who of review) if (!seats[who]) { seats[who] = { role: 'review' }; left.push(who) }
+    for (const who of visual) if (!seats[who]) { seats[who] = { role: 'visual' }; right.push(who) }
+    // 片方が4人をこえたら、空いている反対側へ
+    while (left.length > SIDE_SLOTS.length && right.length < SIDE_SLOTS.length) right.push(left.pop())
+    while (right.length > SIDE_SLOTS.length && left.length < SIDE_SLOTS.length) left.push(right.pop())
+    left.forEach((who, i) => { const [x, z] = SIDE_SLOTS[i] || SIDE_SLOTS[0]; Object.assign(seats[who], { x: -x, z }) })
+    right.forEach((who, i) => { const [x, z] = SIDE_SLOTS[i] || SIDE_SLOTS[0]; Object.assign(seats[who], { x, z }) })
+
+    for (const [who, w] of Object.entries(this.workers)) {
+      const seat = seats[who]
+      w.seated = Boolean(seat)
+      w.jobs = jobs[who] || []
+      if (!seat) continue
+      w.group.position.set(seat.x, 0, seat.z)
+      w.group.rotation.y = -seat.x * 0.09
+      if (w.role !== seat.role || w.style !== style) {
+        if (w.body) {
+          w.group.remove(w.body)
+          disposeCharacter(w.body)
+        }
+        const character = makeCharacter(style, seat.role, w.color)
+        w.group.add(character.body)
+        Object.assign(w, character, { role: seat.role, style })
       }
-      const character = makeCharacter(style, role, w.color)
-      w.group.add(character.body)
-      Object.assign(w, character, { role, style })
       this.nameButton(w)
       this.drawBoard(w)
     }
-    const changed = this.style !== style || JSON.stringify(this.roles) !== JSON.stringify(roles)
+    // AIが多いときは、カメラを少し引いて全員が見えるようにする
+    const many = Object.keys(seats).length > 3
+    if (this.many !== many) {
+      this.many = many
+      this.camera.position.set(0.9, many ? 7.4 : 5.8, many ? 16.6 : 12.8)
+      this.controls.target.set(0, many ? 1.4 : 1.6, many ? 0.9 : 0)
+      this.controls.maxDistance = many ? 22 : 18
+    }
+    const next = JSON.stringify({ build: roles.build, review, visual })
+    const changed = this.style !== style || this.rolesKey !== next
     this.style = style
-    this.roles = { ...roles }
+    this.rolesKey = next
+    this.roles = { build: roles.build, review, visual }
     if (changed && this.helpers) this.setTeam(this.team)
   }
 
@@ -398,7 +445,7 @@ export class Office {
   // ----- サブ社員（見た目だけ） -----
   // team = { claude: 2, codex: 1, gemini: 1 } みたいな人数
   setTeam(team) {
-    this.team = { claude: 1, codex: 1, gemini: 1, ...(team || {}) }
+    this.team = { ...(team || {}) }
     for (const h of this.helpers) {
       this.scene.remove(h.group)
       h.group.traverse((part) => {
@@ -408,16 +455,17 @@ export class Office {
     }
     this.helpers = []
     // 0人のAIは席ごと消す。1人だけなら、その人が全部の担当
-    const present = Object.keys(PEOPLE).filter((who) => (this.team[who] ?? 1) > 0)
+    const present = Object.keys(PEOPLE).filter((who) => this.workers[who].seated && (this.team[who] ?? 1) > 0)
     for (const who in PEOPLE) {
       const w = this.workers[who]
       const here = present.includes(who)
       w.group.visible = here
       w.tag.classList.toggle('gone', !here)
-      w.soloJob = present.length === 1 && here ? '全部' : ''
       if (w.canvas) this.drawBoard(w)
     }
-    for (const who in PEOPLE) {
+    // サブ社員は、AIが4人以上のときは席が足りないので出さない
+    if (present.length > 3) return
+    for (const who of present) {
       const extra = Math.min(2, Math.max(0, (this.team[who] ?? 1) - 1))
       for (let i = 0; i < extra; i++) this.helpers.push(this.makeHelper(who, i))
     }
@@ -527,7 +575,7 @@ export class Office {
   }
 
   nameButton(w) {
-    w.button.setAttribute('aria-label', `${w.info.name}、${this.jobs?.[w.role] || SEATS[w.role].job}、${STATE_TEXT[w.state]}。状態とログを開く`)
+    w.button.setAttribute('aria-label', `${w.info.name}、${this.jobText(w)}、${STATE_TEXT[w.state]}。状態とログを開く`)
   }
 
   setSelected(who) {
@@ -597,6 +645,7 @@ export class Office {
 
   // 1人分の動き（本人もサブ社員も同じ）
   animate(w, t) {
+    if (!w.arms || !w.group.visible) return   // 席についていない社員は動かさない
     const age = t - w.since
     const [left, right] = w.arms
     let bodyY = Math.sin(t * 1.6 + w.group.position.x) * 0.015

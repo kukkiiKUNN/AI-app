@@ -112,7 +112,7 @@ export function renderProjectProgress(entry, project, roles, active) {
     if (item.hidden) continue
     hasWorker = true
     const role = agent ? '' : who === roles.build ? (step === 'fix' ? k.steps.fix : k.jobs.build) :
-      who === roles.review ? k.jobs.review : who === roles.visual ? k.jobs.visual : ''
+      roles.review?.includes(who) ? k.jobs.review : roles.visual?.includes(who) ? k.jobs.visual : ''
     label(item.firstElementChild, PEOPLE[who].name + (role ? ' · ' + role : ''))
     label(item.lastElementChild, person.doing || '作業中')
   }

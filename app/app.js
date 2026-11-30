@@ -4,10 +4,10 @@ import { setSideMenu } from './side-menu.js'
 import { KINDS, kindOf } from './kinds.js'
 
 const $ = (id) => document.getElementById(id)
-const AGENTS = ['claude', 'codex', 'gemini']
+const AGENTS = Object.keys(PEOPLE)   // 使えるAI全部（office.js の PEOPLE）
 const ROLE_KEYS = { build: 'buildAgent', review: 'reviewAgent', visual: 'visualAgent' }
 const ROLE_LABELS = { build: '実装', review: 'コードレビュー', visual: '画面チェック' }
-const DEFAULT_ROLES = { build: 'claude', review: 'codex', visual: 'gemini' }
+const DEFAULT_ROLES = { build: 'claude', review: 'codex', visual: 'gemini' }   // 設定の「チームの担当」の初期値
 const STATE_TEXT = { idle: '待機中', work: '作業中', wait: 'レビュー待ち', done: '完了', error: 'エラー' }
 const STEP_TEXT = {
   ask: '依頼を送っています',
@@ -37,57 +37,30 @@ let agentIcons = {}
 let modelOptions = null   // 各AIから取ってきたモデルの選択肢
 let defaults = {}         // ⚙️ 設定の標準値
 
+// 設定の「チームの担当」（新しいプロジェクトの、はじめの役割に使う）
 function readRoles(settings) {
   const selected = Object.fromEntries(Object.entries(ROLE_KEYS).map(([role, key]) => [role, settings[key]]))
   const names = Object.values(selected)
-  return names.every((name) => AGENTS.includes(name)) && new Set(names).size === AGENTS.length ? selected : DEFAULT_ROLES
+  return names.every((name) => AGENTS.includes(name)) && new Set(names).size === names.length ? selected : DEFAULT_ROLES
 }
 
-// 0人のAIをのぞいて担当を決めなおす（main.js の teamPlan と同じ考え方）
-function planRoles(selected, team = {}) {
-  const order = ['build', 'review', 'visual']
-  const here = AGENTS.filter((who) => (team[who] ?? 1) > 0)
-  const plan = {}
-  const used = new Set()
-  // 1人だけなら、そのAIが全部やる
-  if (here.length === 1) {
-    const rest = AGENTS.filter((who) => who !== here[0])
-    return { roles: { build: here[0], review: rest[0], visual: rest[1] }, skip: [], solo: here[0] }
-  }
-  for (const role of order) {
-    const free = here.filter((who) => !used.has(who))
-    if (!free.length) break
-    const later = order.slice(order.indexOf(role) + 1).map((r) => selected[r])
-    const pick = free.includes(selected[role]) ? selected[role] : free.find((who) => !later.includes(who)) || free[0]
-    plan[role] = pick
-    used.add(pick)
-  }
-  const skip = order.filter((role) => !plan[role])
-  for (const role of skip) {
-    const rest = AGENTS.find((who) => !used.has(who))
-    plan[role] = rest
-    used.add(rest)
-  }
-  return { roles: plan, skip }
-}
-
+// プロジェクトの役割 { build: 'claude', review: ['codex'], visual: ['gemini'] }
+// build = 作る（1人）/ review・visual = 確認（何人でも）
 function projectRoles(project) {
-  return project === active && project.runRoles ? project.runRoles : planRoles(roles, project?.team).roles
+  const r = project?.roles
+  if (r && AGENTS.includes(r.build)) return { build: r.build, review: r.review || [], visual: r.visual || [] }
+  return { build: roles.build, review: [roles.review], visual: [roles.visual] }
 }
 
-// 1人で全部やるAI（いなければ null）
-function soloOf(project) {
-  return project === active && project.runRoles ? project.runSolo || null : planRoles(roles, project?.team).solo || null
+// そのAIが持っている担当の一覧（例: ['review', 'visual']）
+function jobsOf(project, who) {
+  const r = projectRoles(project)
+  return ['build', 'review', 'visual'].filter((role) => (role === 'build' ? r.build === who : r[role].includes(who)))
 }
 
-// このプロジェクトで使わない担当（build / review / visual）
-function skipRoles(project) {
-  return project === active && project.runSkip ? project.runSkip : planRoles(roles, project?.team).skip
-}
-
-// このプロジェクトでそのAIを使うか（0人なら使わない）
+// このプロジェクトでそのAIを使うか（役割に入っていれば使う）
 function inTeam(project, who) {
-  return (project?.team?.[who] ?? 1) > 0
+  return jobsOf(project, who).length > 0
 }
 
 function statusText(project) {
@@ -96,10 +69,9 @@ function statusText(project) {
   const k = kindOf(project)
   if (project.step === 'build') return `${builder}が${k.steps.build}しています`
   if (project.step === 'review') {
-    if (soloOf(project)) return `${PEOPLE[soloOf(project)].name}が${k.jobs.review}と${k.jobs.visual}をしています`
-    const skip = skipRoles(project)
-    const names = ['review', 'visual'].filter((r) => !skip.includes(r)).map((r) => PEOPLE[team[r]].name)
-    return names.join('と') + (project.kind && project.kind !== 'dev' ? 'が確かめています' : 'がレビューしています')
+    const names = [...new Set([...team.review, ...team.visual])].map((who) => PEOPLE[who].name)
+    const who = names.length > 3 ? `${names.slice(0, 3).join('・')}ほか${names.length - 3}人` : names.join('と')
+    return who + (project.kind && project.kind !== 'dev' ? 'が確かめています' : 'がレビューしています')
   }
   if (project.step === 'fix') return project.kind && project.kind !== 'dev' ? `${builder}が指摘を取り入れて直しています` : builder + 'が指摘を直しています'
   const name = PEOPLE[project.agent]?.name
@@ -210,6 +182,7 @@ function addProject(folder) {
   project.team = { claude: 1, codex: 1, gemini: 1 }
   window.api.getProjectSettings(folder).then((s) => {
     project.team = s.team
+    project.roles = s.roles
     project.kind = s.kind
     renderProjectTeam(project)
     renderKind(project)
@@ -315,7 +288,7 @@ function renderProjectTeam(project) {
       image.alt = name
       badge.append(image)
     } else {
-      badge.textContent = { claude: 'Cl', codex: 'Cx', gemini: 'G' }[who]
+      badge.textContent = { claude: 'Cl', codex: 'Cx', gemini: 'G' }[who] || PEOPLE[who].name.slice(0, 2)
       badge.setAttribute('aria-label', name)
     }
     return badge
@@ -473,11 +446,10 @@ function renderAgent(who) {
   for (const state in STATE_TEXT) c.card.classList.toggle(state, state === person.state)
   c.tab.dataset.state = person.state
   c.chip.textContent = STATE_TEXT[person.state]
-  const role = Object.keys(ROLE_KEYS).find((role) => projectRoles(current)[role] === who)
   const jobs = kindOf(current).jobs
-  c.job.textContent = soloOf(current) === who ? `${jobs.build}・${jobs.review}・${jobs.visual} 担当`
-    : !inTeam(current, who) ? 'このプロジェクトでは使わない'
-    : skipRoles(current).includes(role) ? '担当なし' : (jobs[role] || ROLE_LABELS[role]) + ' 担当'
+  const mine = jobsOf(current, who)
+  c.job.textContent = mine.length ? mine.map((role) => jobs[role] || ROLE_LABELS[role]).join('・') + ' 担当'
+    : 'このプロジェクトでは使わない'
   c.tab.classList.toggle('hidden', !inTeam(current, who))
   c.doing.textContent = person.state === 'work' || person.state === 'error' ? person.doing : ''
   c.eta.textContent = person.state === 'work' && person.eta ? etaText(person.eta) : ''
@@ -552,9 +524,7 @@ window.api.onMessage(({ who, type, data }) => {
   if (who === 'boss') {
     if (type === 'output') return renderSite(project, true)   // 報告書やまとめができた
     if (type === 'roles') {
-      project.runRoles = readRoles(data)
-      project.runSkip = (data.skip || []).map((key) => key.replace('Agent', ''))
-      project.runSolo = data.solo || null
+      if (data && AGENTS.includes(data.build)) project.roles = data
       if (project === current) renderAppearance()
       renderSummary(project)
     }
@@ -625,7 +595,6 @@ async function start(agent = null, asDev = false) {
   project.step = 'ask'
   project.phase = 'ask'
   project.round = 0
-  project.runRoles = roles
   saveProjectStatus(project)
   for (const who of agent ? [agent] : AGENTS) {
     Object.assign(project.people[who], { state: 'idle', doing: '', verdict: '', messages: [] })
@@ -827,7 +796,7 @@ checkUpdate(false)
 
 
 // ===== 設定 =====
-const NAMES = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
+const NAMES = Object.fromEntries(AGENTS.map((who) => [who, PEOPLE[who].name]))
 const CMDS = { claude: 'claude', codex: 'codex', gemini: 'agy（Antigravity CLI）' }
 
 // 設定は画面いっぱいのページ。左の項目を押すと、右に中身が出る
@@ -870,10 +839,10 @@ $('setSearch').oninput = () => {
 // ===== AIの連携（プラグインの一覧みたいに） =====
 // 行は index.html にある。ログインしていて使えるAIは上、まだ使えないAIは下に並べる
 // aiReady: true = 使える / false = まだ使えない / null = 確認中
-const aiReady = { claude: null, codex: null, gemini: null }
+const aiReady = Object.fromEntries(AGENTS.map((who) => [who, null]))
 
 function sortAi() {
-  for (const who of ['claude', 'codex', 'gemini']) {
+  for (const who of AGENTS) {
     const item = $('acc-' + who)
     ;(aiReady[who] === false ? $('aiOff') : $('aiOn')).append(item)
     item.classList.toggle('off', aiReady[who] === false)
@@ -899,7 +868,7 @@ function openAiSetting(who) {
   setTimeout(() => row.classList.remove('flash'), 3200)
 }
 
-for (const who of ['claude', 'codex', 'gemini']) {
+for (const who of AGENTS) {
   const row = $('acc-' + who)
   // 「>」で詳しい設定を開く
   const open = row.querySelector('.ai-open')
@@ -936,7 +905,7 @@ async function whyMissing(row) {
 }
 
 async function checkAccounts() {
-  for (const who of ['claude', 'codex', 'gemini']) {
+  for (const who of AGENTS) {
     const row = $('acc-' + who)
     const state = row.querySelector('.state')
     state.className = 'state'
@@ -993,9 +962,8 @@ function showRoleHint() {
     $('roleHint').textContent = '担当は実行中の依頼が終わってから変えられるよ。'
     return
   }
-  // 権限は担当に合わせて自動で切り替わる（main.js の askAgent）
-  const builder = PEOPLE[roleSelects[0].value].name
-  $('roleHint').textContent = builder + 'が実装するときは書き込みOK、ほかの2人はレビュー中は読むだけになるよ。'
+  // ここで選んだ担当は、新しいプロジェクトの「はじめの編成」になる
+  $('roleHint').textContent = '新しくプロジェクトを作るときの、はじめの編成だよ。プロジェクトごとに「👥 編成」で変えられる（確認の担当は何人でも入れられる）。'
 }
 
 // 許可の範囲の説明を出す
@@ -1081,7 +1049,11 @@ $('projectMenuBtn').addEventListener('click', closeSettings)   // 上のバー�
 // 連携を変えたら、プロジェクトの社員（使うAI）も見なおす
 async function refreshTeams() {
   for (const project of projects.values()) {
-    try { project.team = (await window.api.getProjectSettings(project.folder)).team } catch { continue }
+    try {
+      const now = await window.api.getProjectSettings(project.folder)
+      project.team = now.team
+      project.roles = now.roles
+    } catch { continue }
     renderProjectTeam(project)
     if (project === current) { office?.setTeam(project.team); renderAppearance() }
   }
@@ -1141,11 +1113,19 @@ const EMPTY_TEXT = {
   claude: '読みこみ中…',
   codex: 'まだ情報なし（Codexを1回使うと出るよ）',
   gemini: '上限に当たったときだけ出るよ',
+  copilot: '使用量はアプリでは見られないよ',
+  cursor: '使用量はアプリでは見られないよ',
+  qwen: '使用量はアプリでは見られないよ',
+  kimi: '使用量はアプリでは見られないよ',
 }
 const DETAIL_HINT = {
   claude: 'claude の中で /usage と打つと詳しく見られるよ',
   codex: 'codex の中で /status と打つと詳しく見られるよ',
   gemini: 'agy の中で /usage と打つと詳しく見られるよ',
+  copilot: 'copilot を開いて確認してね',
+  cursor: 'cursor-agent を開いて確認してね',
+  qwen: 'qwen を開いて確認してね',
+  kimi: 'kimi を開いて /status と打ってね',
 }
 
 // まだ情報がないときの文（Claude は取れなかった理由も）
@@ -1175,7 +1155,7 @@ function showUsage(data) {
   if (data) lastUsage = data
   if (!lastUsage) return
   renderSetUsage()
-  for (const who of ['claude', 'codex', 'gemini']) {
+  for (const who of AGENTS) {
     const box = cards[who].usage
     const list = lastUsage[who] || {}
     let html = ''
@@ -1349,14 +1329,19 @@ $('projKinds').innerHTML = Object.entries(KINDS).map(([id, k]) =>
 function setKind(id) {
   projKind = id
   document.querySelectorAll('.kind-pick').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.kind === id)))
+  if (!$('projBox').classList.contains('hidden')) renderZones()
 }
 $('projKinds').onclick = (event) => {
   const b = event.target.closest('.kind-pick')
   if (b) setKind(b.dataset.kind)
 }
 
-// ===== 使うAI（1行ずつ。使えるAIはスイッチ、まだ使えないAIは「設定を開く」） =====
+// ===== チームの編成（役割の場所にAIをドラッグ） =====
+// projRoles = { build: 'claude', review: ['codex'], visual: ['gemini'] }
 let projSaved = { team: {} }
+let projRoles = { build: null, review: [], visual: [] }
+let dragWho = null       // ドラッグ中のAI
+let dragFrom = null      // どこから持ってきたか（パレットなら null）
 
 function aiIconHtml(who) {
   if (agentIcons?.[who]) return `<span class="pa-icon has-icon"><img src="${agentIcons[who]}" alt=""></span>`
@@ -1364,39 +1349,175 @@ function aiIconHtml(who) {
   return `<span class="pa-icon" style="--c:${color}">${PEOPLE[who].name[0]}</span>`
 }
 
-function makeTeamRows(saved) {
-  projSaved = saved
-  const rows = AGENTS.map((who) => {
+const usedInBox = () => [...new Set([projRoles.build, ...projRoles.review, ...projRoles.visual].filter(Boolean))]
+
+// 役割にAIを入れる。作るは1人だけなので入れかえ。確認は何人でも
+let projTouched = false   // 自分で編成をさわったか
+function putRole(who, role, from = null) {
+  if (aiReady[who] === false) return
+  projTouched = true
+  if (from && from !== role) takeRole(who, from)
+  if (role === 'build') projRoles.build = who
+  else if (!projRoles[role].includes(who)) projRoles[role].push(who)
+  renderZones()
+}
+function takeRole(who, role) {
+  projTouched = true
+  if (role === 'build') { if (projRoles.build === who) projRoles.build = null }
+  else projRoles[role] = projRoles[role].filter((x) => x !== who)
+}
+
+function chipHtml(who, where) {
+  const color = '#' + PEOPLE[who].color.toString(16).padStart(6, '0')
+  const bad = aiReady[who] === false
+  const remove = where ? `<span class="chip-x" role="button" tabindex="-1" aria-label="${PEOPLE[who].name} を外す" data-remove="${where}">×</span>` : ''
+  return `<button type="button" class="ai-chip${bad ? ' bad' : ''}" draggable="${!bad}" data-who="${who}" data-from="${where || ''}" style="--c:${color}">
+    ${aiIconHtml(who)}<span class="chip-name">${PEOPLE[who].name}</span>${remove}</button>`
+}
+
+function renderZones() {
+  const box = $('projBox')
+  if (!box || box.classList.contains('hidden') && !$('teamRows').children.length) return
+  const k = KINDS[projKind] || KINDS.dev
+  for (const zone of document.querySelectorAll('#roleZones .zone')) {
+    zone.querySelector('.zone-name').textContent = k.jobs[zone.dataset.role]
+  }
+  // パレット（使えないAIは灰色で「設定を開く」）
+  const used = usedInBox()
+  $('aiPalette').innerHTML = AGENTS.map((who) => {
+    const state = aiReady[who] === null ? '確認中…' : aiReady[who] === false ? 'まだ使えない' : used.includes(who) ? '編成中' : ''
+    return `<div class="pal-item${used.includes(who) ? ' used' : ''}">${chipHtml(who, null)}<small>${state}</small>${
+      aiReady[who] === false ? `<button type="button" class="pal-setting" data-setting="${who}">設定を開く</button>` : ''}</div>`
+  }).join('')
+  const fill = (role, list) => {
+    const drop = document.querySelector(`.zone-drop[data-role="${role}"]`)
+    drop.innerHTML = list.length ? list.map((who) => chipHtml(who, role)).join('')
+      : `<p class="zone-empty">${role === 'build' ? 'ここに1人入れてね' : 'ここに入れる（いなくてもOK）'}</p>`
+  }
+  fill('build', projRoles.build ? [projRoles.build] : [])
+  fill('review', projRoles.review)
+  fill('visual', projRoles.visual)
+  renderTeamSet()
+}
+
+// ドラッグ
+$('projBox').addEventListener('dragstart', (event) => {
+  const chip = event.target.closest('.ai-chip')
+  if (!chip || chip.classList.contains('bad')) return event.preventDefault()
+  dragWho = chip.dataset.who
+  dragFrom = chip.dataset.from || null
+  event.dataTransfer.setData('text/plain', dragWho)
+  event.dataTransfer.effectAllowed = 'copyMove'
+  chip.classList.add('dragging')
+  document.querySelectorAll('#roleZones .zone').forEach((z) => z.classList.add('can-drop'))
+})
+$('projBox').addEventListener('dragend', (event) => {
+  event.target.closest?.('.ai-chip')?.classList.remove('dragging')
+  document.querySelectorAll('#roleZones .zone').forEach((z) => z.classList.remove('can-drop', 'over'))
+  dragWho = dragFrom = null
+})
+for (const zone of document.querySelectorAll('#roleZones .zone')) {
+  zone.addEventListener('dragover', (event) => {
+    if (!dragWho) return
+    event.preventDefault()
+    zone.classList.add('over')
+  })
+  zone.addEventListener('dragleave', (event) => { if (!zone.contains(event.relatedTarget)) zone.classList.remove('over') })
+  zone.addEventListener('drop', (event) => {
+    event.preventDefault()
+    zone.classList.remove('over')
+    if (dragWho) putRole(dragWho, zone.dataset.role, dragFrom)
+  })
+}
+// 役割の外（パレット）に落としたら、その役割から外す
+$('aiPalette').addEventListener('dragover', (event) => { if (dragFrom) event.preventDefault() })
+$('aiPalette').addEventListener('drop', (event) => {
+  event.preventDefault()
+  if (dragWho && dragFrom) { takeRole(dragWho, dragFrom); renderZones() }
+})
+
+// クリックでも入れられる（どこに入れるかのメニュー）
+function closeChipMenu() { $('chipMenu').classList.add('hidden') }
+$('projBox').addEventListener('click', (event) => {
+  const x = event.target.closest('[data-remove]')
+  if (x) {
+    const who = x.closest('.ai-chip').dataset.who
+    takeRole(who, x.dataset.remove)
+    renderZones()
+    return
+  }
+  const set = event.target.closest('[data-setting]')
+  if (set) {
+    $('projBox').classList.add('hidden')
+    openAiSetting(set.dataset.setting)
+    return
+  }
+  const pick = event.target.closest('[data-put]')
+  if (pick) {
+    putRole($('chipMenu').dataset.who, pick.dataset.put)
+    closeChipMenu()
+    return
+  }
+  const chip = event.target.closest('#aiPalette .ai-chip')
+  if (!chip) return closeChipMenu()
+  const who = chip.dataset.who
+  if (aiReady[who] === false) { $('projBox').classList.add('hidden'); openAiSetting(who); return }
+  const k = KINDS[projKind] || KINDS.dev
+  const menu = $('chipMenu')
+  menu.dataset.who = who
+  menu.innerHTML = `<p>${PEOPLE[who].name} を…</p>` + ['build', 'review', 'visual'].map((role) =>
+    `<button type="button" role="menuitem" data-put="${role}" class="put-${role}">${k.jobs[role]} に入れる</button>`).join('')
+  const card = $('projBox').querySelector('.modal-card')
+  const r = chip.getBoundingClientRect()
+  const c = card.getBoundingClientRect()
+  menu.style.left = (r.left - c.left) + 'px'
+  menu.style.top = (r.bottom - c.top + card.scrollTop + 6) + 'px'
+  menu.classList.remove('hidden')
+  menu.querySelector('button').focus()
+})
+
+// AIごとの設定（人数・モデル・思考量）。編成に入っているAIだけ
+function renderTeamSet() {
+  const used = usedInBox()
+  const rows = $('teamRows')
+  // 前に選んだ値は残す
+  const keep = {}
+  for (const row of rows.querySelectorAll('.pa-row')) {
+    keep[row.dataset.agent] = {
+      count: row.querySelector('.count').value, model: row.querySelector('.model').value,
+      effort: row.querySelector('.effort')?.value,
+    }
+  }
+  const k = KINDS[projKind] || KINDS.dev
+  rows.replaceChildren(...used.map((who) => {
+    const old = keep[who]
     const row = document.createElement('div')
-    row.className = 'team-row pa-row'
+    row.className = 'team-row pa-row open' + (old ? '' : ' enter')
     row.dataset.agent = who
-    const now = saved.team?.[who] ?? 1
+    const mine = ['build', 'review', 'visual'].filter((role) => role === 'build' ? projRoles.build === who : projRoles[role].includes(who))
+    const efforts = (modelOptions?.[who]?.efforts || []).length > 0
     row.innerHTML = `
-      <div class="pa-head">
-        ${aiIconHtml(who)}
-        <div class="pa-text"><b>${PEOPLE[who].name}</b><small class="pa-state">確認中…</small></div>
-        <button type="button" class="pa-setting ghost hidden">設定を開く</button>
-        <label class="switch pa-switch"><input type="checkbox" class="pa-on" aria-label="${PEOPLE[who].name} を使う"><i></i></label>
+      <div class="pa-head">${aiIconHtml(who)}
+        <div class="pa-text"><b>${PEOPLE[who].name}</b><small class="pa-state">${mine.map((r) => k.jobs[r]).join('・')} 担当</small></div>
       </div>
       <div class="pa-more"><div class="pa-inner">
         <label>人数 <select class="count"></select></label>
         <label>モデル <select class="model"></select></label>
-        ${who === 'gemini' ? '<div class="none">思考量の設定なし</div>' : '<label>思考量 <select class="effort"></select></label>'}
+        ${efforts ? '<label>思考量 <select class="effort"></select></label>' : '<div class="none">思考量の設定なし</div>'}
       </div></div>`
     const count = row.querySelector('.count')
-    fillSelect(count, [['2', '2人'], ['3', '3人']], String(Math.max(1, now)), [['1', '1人']])
-
+    fillSelect(count, [['2', '2人'], ['3', '3人']], old?.count || String(Math.max(1, projSaved.team?.[who] || 1)), [['1', '1人']])
     const model = row.querySelector('.model')
     const list = (modelOptions?.[who]?.models || []).map((m) => [m.id, m.name])
-    fillSelect(model, list, saved[who + 'Model'] ?? '__default', [
-      ['__default', `標準（${modelName(who, defaults[who + 'Model'])}）`],
+    fillSelect(model, list, old?.model ?? projSaved[who + 'Model'] ?? '__default', [
+      ['__default', `標準（${modelName(who, defaults[who + 'Model']) || 'いつもの'}）`],
       ['', 'いつもの（CLIの標準）'],
     ])
     const effort = row.querySelector('.effort')
     const fillEffort = () => {
       if (!effort) return
       const pick = model.value === '__default' ? defaults[who + 'Model'] : model.value
-      const was = effort.options.length ? effort.value : saved[who + 'Effort'] ?? '__default'
+      const was = effort.options.length ? effort.value : old?.effort ?? projSaved[who + 'Effort'] ?? '__default'
       fillSelect(effort, effortsFor(who, pick).map((e) => [e, effortName(e, who)]), was, [
         ['__default', `標準（${effortName(defaults[who + 'Effort'], who)}）`],
         ['', 'いつもの'],
@@ -1404,52 +1525,38 @@ function makeTeamRows(saved) {
     }
     fillEffort()
     model.onchange = fillEffort
-
-    const on = row.querySelector('.pa-on')
-    on.checked = projMode === 'new' ? true : now > 0
-    on.onchange = () => row.classList.toggle('open', on.checked)
-    row.querySelector('.pa-setting').onclick = () => {
-      $('projBox').classList.add('hidden')
-      openAiSetting(who)
-    }
     return row
-  })
-  $('teamRows').replaceChildren(...rows)
-  renderProjAi()
+  }))
+  if (!used.length) rows.innerHTML = '<p class="hint">まだだれも編成に入っていないよ</p>'
 }
 
-// ログインの確認が終わったら、行の見た目を合わせる
+function makeTeamRows(saved, project) {
+  projSaved = saved
+  const r = project ? projectRoles(project) : { build: roles.build, review: [roles.review], visual: [roles.visual] }
+  projRoles = { build: r.build, review: [...r.review], visual: [...r.visual] }
+  projTouched = false
+  $('teamRows').replaceChildren()
+  renderZones()
+}
+
+// ログインの確認が終わったら、パレットの見た目を合わせる
 function renderProjAi() {
-  for (const row of $('teamRows')?.querySelectorAll('.pa-row') || []) {
-    const who = row.dataset.agent
-    const ready = aiReady[who]
-    const on = row.querySelector('.pa-on')
-    const before = projSaved.team?.[who] ?? 1
-    const locked = projMode !== 'new'   // 使う・使わないは作るときだけ決められる
-    row.querySelector('.pa-icon').outerHTML = aiIconHtml(who)
-    row.querySelector('.pa-setting').classList.toggle('hidden', ready !== false)
-    row.querySelector('.pa-switch').classList.toggle('hidden', ready === false)
-    on.disabled = ready === null || locked
-    row.querySelector('.pa-switch').title = locked ? '使う・使わないは、プロジェクトを作るときだけ決められるよ' : ''
-    const state = row.querySelector('.pa-state')
-    state.textContent = ready === null ? 'ログインを確認中…'
-      : ready === false ? 'まだ使えない（インストールかログインが必要）'
-      : locked && before === 0 ? 'このプロジェクトでは使わない'
-      : 'ログイン中'
-    row.classList.toggle('bad', ready === false)
-    if (ready === false && projMode === 'new') on.checked = false
-    row.classList.toggle('open', on.checked && ready !== false)
+  if ($('projBox').classList.contains('hidden')) return
+  // 新しく作るときは、はじめの編成から「まだ使えないAI」を外しておく
+  if (projMode === 'new' && !projTouched) {
+    const ok = (who) => aiReady[who] !== false
+    projRoles.review = projRoles.review.filter(ok)
+    projRoles.visual = projRoles.visual.filter(ok)
+    if (projRoles.build && !ok(projRoles.build)) projRoles.build = AGENTS.find((who) => aiReady[who] === true) || null
   }
+  renderZones()
 }
 
 function readTeamRows() {
-  const values = { team: {} }
+  const values = { team: {}, roles: { ...projRoles } }
   for (const row of $('teamRows').querySelectorAll('.pa-row')) {
     const who = row.dataset.agent
-    const on = row.querySelector('.pa-on').checked && aiReady[who] !== false
-    // 作ったあとは、まだ使えないAIでも前の人数を残す（ログインすればまた使える）
-    const keep = projMode !== 'new' && aiReady[who] === false
-    values.team[who] = keep ? (projSaved.team?.[who] ?? 0) : on ? Number(row.querySelector('.count').value) : 0
+    values.team[who] = Number(row.querySelector('.count').value)
     values[who + 'Model'] = row.querySelector('.model').value
     const effort = row.querySelector('.effort')
     if (effort) values[who + 'Effort'] = effort.value
@@ -1477,8 +1584,8 @@ async function openProjBox(mode, project = null) {
   try { $('projHome').textContent = (await window.api.projectsHome()).replace(/^\/Users\/[^/]+/, '~') } catch {}
   try { defaults = await window.api.getSettings() } catch {}
   const saved = project ? await window.api.getProjectSettings(project.folder) : { team: {} }
-  makeTeamRows(saved)
   $('projBox').classList.remove('hidden')
+  makeTeamRows(saved, project)
   checkAccounts()   // ログインしているか、もう一回確かめる
   if (mode === 'new') $('projName').focus()
 }
@@ -1495,8 +1602,13 @@ $('teamBtn').onclick = () => current && openProjBox('edit', current)
 $('projSave').onclick = async () => {
   const button = $('projSave')
   const values = readTeamRows()
-  if (Object.values(values.team).every((n) => n === 0)) {
-    $('projMsg').textContent = '❌ 使うAIを1つ以上オンにしてね'
+  if (!values.roles.build) {
+    $('projMsg').textContent = '❌ 「' + (KINDS[projKind] || KINDS.dev).jobs.build + '」に1人入れてね'
+    return
+  }
+  const notReady = usedInBox().filter((who) => aiReady[who] === false)
+  if (notReady.length && projMode === 'new') {
+    $('projMsg').textContent = `❌ ${notReady.map((who) => PEOPLE[who].name).join('・')} はまだ使えないよ。外すか、設定でログインしてね`
     return
   }
   button.disabled = true
@@ -1506,6 +1618,7 @@ $('projSave').onclick = async () => {
       if (!await window.api.saveProjectSettings(editProject.folder, values)) throw new Error('保存できなかったよ')
       const now = await window.api.getProjectSettings(editProject.folder)
       editProject.team = now.team
+      editProject.roles = now.roles
       if (now.kind !== (editProject.kind || 'dev')) {
         editProject.kind = now.kind
         editProject.siteFresh = false
@@ -1534,6 +1647,7 @@ $('projSave').onclick = async () => {
     const project = addProject(folder)
     const made = await window.api.getProjectSettings(folder)
     project.team = made.team
+    project.roles = made.roles
     project.kind = made.kind
     renderKind(project)
     renderProjectTeam(project)

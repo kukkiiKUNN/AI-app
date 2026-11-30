@@ -38,10 +38,24 @@ module.exports = {
   codexPath: '',
   agyPath: '',
 
+  // あとから足したAI（モデル名は空ならいつもの）
+  copilotModel: '',
+  cursorModel: '',
+  qwenModel: '',
+  kimiModel: '',
+  copilotPath: '',
+  cursorPath: '',
+  qwenPath: '',
+  kimiPath: '',
+
   // 許可の範囲（AIごと）: ask = すべて許可が必要 / important = 重要なものだけ / full = フルアクセス
   claudeLevel: 'important',
   codexLevel: 'important',
   geminiLevel: 'important',
+  copilotLevel: 'important',
+  cursorLevel: 'important',
+  qwenLevel: 'important',
+  kimiLevel: 'important',
 
   // 1人あたりの制限時間（分）
   timeLimit: 15,
@@ -136,7 +150,7 @@ ${report}
   outputs: {
     security: 'AI Team の成果物/セキュリティ報告書.md',
     research: 'AI Team の成果物/調査まとめ.md',
-    writing: 'AI Team の成果物/文章.md',
+    writing: 'AI Team の成果物/文章.txt',
     data: 'AI Team の成果物/分析結果.html',
   },
 
@@ -254,7 +268,8 @@ ${lookText}`,
     },
 
     writing: {
-      make: (request, out) => `${ETA}あなたは文章を書く担当です。次の依頼の文章を書いて、「${out}」に保存してください（フォルダがなければ作ってください）。
+      make: (request, out) => `${ETA}あなたは文章を書く担当です。次の依頼の文章を書いて、「${out}」にテキストファイル（.txt）として保存してください（フォルダがなければ作ってください）。
+Markdown の記号（# や ** や - の箇条書き）は使わず、そのまま読める普通の文章にしてください。見出しが必要なら【】で囲んでください。
 このフォルダに資料があれば読んで使ってください。
 
 【依頼】
@@ -278,7 +293,7 @@ ${report}
 ${request}
 
 日本語で箇条書きで答えてください（直す場所は文を引用して）。一番最後の行は必ず「判定: OK」か「判定: 要修正」のどちらかにしてください。`,
-      fix: (request, checkText, lookText, checkName, lookName, previous, out) => `${ETA}確認担当から指摘が来ました。「${out}」を書き直してください。
+      fix: (request, checkText, lookText, checkName, lookName, previous, out) => `${ETA}確認担当から指摘が来ました。「${out}」を書き直してください（Markdown の記号は使わない、普通のテキストのまま）。
 的外れな指摘は直さなくてOKですが、その理由を書いてください。
 
 【依頼】

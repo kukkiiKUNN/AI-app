@@ -75,6 +75,8 @@
 ## 注意
 
 - `app.getFileIcon` は使わない（macOS で起動直後にアプリが落ちた。v0.10.1-beta）
+- AIを足すとき（v0.21.0-beta から何人でも）：main.js の `agentNames`・`TOOLS`・`askAgent`（動かし方。`PLAIN` か専用の ask 関数）・`APP_PLACES`、app/office.js の `PEOPLE`（色）、style.css の `--名前` の色、index.html の設定（AIの連携の行と権限の行）、settings.js の `○○Model` `○○Path` `○○Level`
+- プロジェクトの役割は project-settings.json の `roles`：`{ build: 'claude', review: ['codex'], visual: ['gemini'] }`（作るは1人、確認は配列で何人でも）。前の `team` だけのプロジェクトは main.js の `rolesOf` で読みかえる
 
 - `node_modules/`, `my-settings.js`, `.ai-team/` はコミットしない（.gitignore 済み）
 - node や CLI がふつうと違う場所に入っている Mac もあるので、CLI の場所を探す処理（main.js の PATH 部分）を消さないこと
