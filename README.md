@@ -1,4 +1,6 @@
-# AI Team（開発オフィス）　β版
+# AI Crew（開発オフィス）　β版
+
+（前の名前は AI Team。フォルダ名の `AI Team Projects` や `AI Team の成果物` は、今あるプロジェクトのためにそのまま）
 
 > いまはベータ版（0.x.y-beta）。正式版になったら 1.0.0 にするよ。
 
@@ -61,8 +63,8 @@ cd ~/Desktop/ai-team
 npm run make-app
 ```
 
-「アプリケーション」フォルダ（ホームの中の Applications）に **AI Team.app** ができて、Finderが開く。
-それを Dock にドラッグすれば、次からはアイコンをクリックするだけで起動できるよ。Spotlight（⌘+スペース →「AI Team」）でも開ける。
+「アプリケーション」フォルダ（ホームの中の Applications）に **AI Crew.app** ができて、Finderが開く。
+それを Dock にドラッグすれば、次からはアイコンをクリックするだけで起動できるよ。Spotlight（⌘+スペース →「AI Crew」）でも開ける。
 
 - `ai-team` フォルダは移動・削除しないでね（アプリはこのフォルダを読みに来てる）。フォルダを動かしたら、もう一回 `npm run make-app`
 - アップデートしてもアプリを作り直す必要はなし。調子が悪いときだけ `npm run make-app` をやり直す

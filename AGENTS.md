@@ -1,4 +1,4 @@
-# AI Team 開発ルール（Claude と GPT/Codex 共通）
+# AI Crew 開発ルール（Claude と GPT/Codex 共通）
 
 このリポジトリは、Claude と GPT（Codex）の2つのAIが交代で開発している。
 作業を始める人（AI）は、まずこのファイルを読んでね。
@@ -24,7 +24,7 @@
 | `gas/license.gs` `gas/README.md` | 製品コードのサーバー（スプレッドシートの GAS）と作り方 |
 | `app/license-ui.js` | 製品コードの画面（ロック画面、設定 → ライセンス、管理者） |
 | `app/characters.js` | キャラの形（`STYLES` に8種類） |
-| `make-app.sh` | Dock から起動できる「AI Team.app」を作る |
+| `make-app.sh` | Dock から起動できる「AI Crew.app」を作る（前の名前は AI Team。フォルダ名・保存場所・localStorage のキーは `ai-team` / `AI Team` のまま変えない） |
 | `approve-mcp.js` | Claude が途中で「やっていい？」とアプリに聞くための小さな MCP サーバー |
 
 ## 作業を始める前に（必ず）

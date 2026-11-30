@@ -25,7 +25,7 @@ try {
 } catch {}
 
 // 「新しく作る」プロジェクトを置く、アプリ専用のフォルダ
-const projectsHome = path.join(os.homedir(), 'AI Team Projects')
+const projectsHome = path.join(os.homedir(), 'AI Team Projects')   // アプリ名は AI Crew になったけど、今あるプロジェクトのためにフォルダ名はそのまま
 
 // 使えるAI（ここに足せば増やせる）
 const agentNames = {
@@ -854,8 +854,8 @@ async function sendFixMail(info) {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': info.id },
       body: JSON.stringify({
-        from, to: [to], subject: 'AI Team — 修正するか確認してください',
-        text: 'レビューで修正が必要と判断されました。AI Teamのお知らせを開いて「修正する」か「修正しない」を選んでください。',
+        from, to: [to], subject: 'AI Crew — 修正するか確認してください',
+        text: 'レビューで修正が必要と判断されました。AI Crewのお知らせを開いて「修正する」か「修正しない」を選んでください。',
       }),
     })
     if (!response.ok) throw new Error()
@@ -1217,7 +1217,7 @@ ipcMain.handle('create-project', async (e, name) => {
   if (fs.existsSync(folder)) return { ok: false, error: '同じ名前のプロジェクトがもうあるよ' }
   try {
     fs.mkdirSync(folder, { recursive: true })
-    fs.writeFileSync(path.join(folder, 'README.md'), `# ${clean}\n\nAI Team で作ったプロジェクト。\n`)
+    fs.writeFileSync(path.join(folder, 'README.md'), `# ${clean}\n\nAI Crew で作ったプロジェクト。\n`)
     // git の準備（レビュー担当が git diff で変更を見られるように）
     try { await command('git', ['init', '-q'], folder) } catch {}
     return { ok: true, folder: fs.realpathSync(folder) }

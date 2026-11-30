@@ -1,10 +1,11 @@
 #!/bin/bash
-# 「AI Team.app」を作るスクリプト（npm run make-app で動く）
+# 「AI Crew.app」を作るスクリプト（npm run make-app で動く）
 # アプリの中身はこのフォルダを読みに来るので、アップデートしても作り直さなくてOK
 set -e
 
 here="$(cd "$(dirname "$0")" && pwd)"
-app="$HOME/Applications/AI Team.app"
+app="$HOME/Applications/AI Crew.app"
+old="$HOME/Applications/AI Team.app"   # 名前を変える前のアプリ
 electron="$here/node_modules/electron/dist/Electron.app"
 
 # Electron本体がなければダウンロード（新しいnpmは自動でやらないことがある）
@@ -13,16 +14,17 @@ if [ ! -d "$electron" ]; then
   node "$here/node_modules/electron/install.js"
 fi
 
-echo "AI Team.app を作ってるよ…"
+echo "AI Crew.app を作ってるよ…"
 mkdir -p "$HOME/Applications"
 rm -rf "$app"
+rm -rf "$old"   # 前の名前のアプリ（このスクリプトで作ったもの）は消す
 cp -R "$electron" "$app"
 
 # 名前とID
 plist="$app/Contents/Info.plist"
-plutil -replace CFBundleName -string "AI Team" "$plist"
-plutil -replace CFBundleDisplayName -string "AI Team" "$plist"
-plutil -replace CFBundleIdentifier -string "com.cookie.aiteam" "$plist"
+plutil -replace CFBundleName -string "AI Crew" "$plist"
+plutil -replace CFBundleDisplayName -string "AI Crew" "$plist"
+plutil -replace CFBundleIdentifier -string "com.cookie.aiteam" "$plist"   # IDは前と同じ（設定や許可をそのまま使うため）
 
 # アイコン（icon.png → .icns）
 set_icon() {
@@ -51,5 +53,5 @@ touch "$app"
 
 echo ""
 echo "✅ できた！ → $app"
-echo "Finderが開くので、AI Team を Dock にドラッグしてね"
+echo "Finderが開くので、AI Crew を Dock にドラッグしてね（Dock に前の AI Team が残っていたら、外にドラッグして消してね）"
 open "$HOME/Applications"

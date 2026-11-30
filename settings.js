@@ -152,6 +152,7 @@ ${report}
 
   // ----- プロジェクトの種類ごとの成果物（フォルダの中の場所） -----
   outputs: {
+    // 成果物のフォルダ名は、今あるプロジェクトのために「AI Team の成果物」のまま
     security: 'AI Team の成果物/セキュリティ報告書.md',
     research: 'AI Team の成果物/調査まとめ.md',
     writing: 'AI Team の成果物/文章.txt',

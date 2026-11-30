@@ -1,4 +1,4 @@
-// AI Team の製品コードのサーバー（Google Apps Script）
+// AI Crew の製品コードのサーバー（Google Apps Script）
 // スプレッドシートの「拡張機能 → Apps Script」か、script.google.com で作ったプロジェクトに、このファイルをまるごと貼る
 // （スプレッドシートとつながっていないときは、「AI Team 製品コード」というスプレッドシートを自動で作って使う）
 // 管理者キーは「プロジェクトの設定 → スクリプト プロパティ」の ADMIN_KEY に入れる（ここには書かない）
@@ -28,7 +28,7 @@ function doPost(e) {
 
 // ブラウザで開いたとき用（動いているかの確認だけ）
 function doGet() {
-  return reply({ ok: true, message: 'AI Team の製品コードのサーバーだよ' })
+  return reply({ ok: true, message: 'AI Crew の製品コードのサーバーだよ' })
 }
 
 function reply(obj) {

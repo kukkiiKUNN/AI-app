@@ -31,7 +31,7 @@ function askApp(question) {
 
 const tool = {
   name: 'approve',
-  description: 'AI Team アプリの人に、ツールを使ってよいか確認する',
+  description: 'AI Crew アプリの人に、ツールを使ってよいか確認する',
   inputSchema: {
     type: 'object',
     properties: {

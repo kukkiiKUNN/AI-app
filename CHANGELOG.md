@@ -2,6 +2,13 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-12-01 v0.23.2-beta（Claude）
+- アプリの名前を **AI Crew** にした（前は AI Team）
+  - 画面の上のロゴ、ウィンドウの名前、ロック画面（「製品コードを入れて、クルーを呼ぼう」）、お知らせメール、GAS の文、README・AGENTS.md
+  - `make-app.sh` は「AI Crew.app」を作る。前の「AI Team.app」は消す。バンドルIDと入口の名前（ai-team-launcher）は前と同じ（設定・許可・暗号化した管理者キーをそのまま使うため）
+  - **変えていないもの**：`~/AI Team Projects`、`AI Team の成果物`、保存場所の `ai-team`、localStorage の `ai-team-…`（今あるプロジェクトや設定が見えなくならないように）
+  - Dock のアイコンの名前は、`npm run make-app` をやり直すと変わる
+
 ## 2026-12-01 v0.23.1-beta（GPT）
 - ロック画面と設定のライセンスキー欄に `admin` と入力したときだけ管理者トークン欄を表示
 - 設定のコード発行は管理者ログイン後に表示
