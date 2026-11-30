@@ -25,6 +25,7 @@ const places = [
   path.join(home, '.local/bin'),
   path.join(home, '.claude/local'),
   path.join(home, '.npm-global/bin'),
+  path.join(home, '.openclaw/tools/node/bin'),   // OpenClaw が入れた node
   path.join(home, '.volta/bin'),
   path.join(home, '.fnm/aliases/default/bin'),
   path.join(home, '.local/share/fnm/aliases/default/bin'),
