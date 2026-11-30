@@ -1,4 +1,5 @@
 // 製品コードの画面（設定 → アカウント、最初のロック画面、管理者のコード作り）
+import { startBlob, stopBlob } from './lock-blob.js'
 const $ = (id) => document.getElementById(id)
 const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
 const limit = (used, max, unit) => (max ? `${used} / ${max}${unit}` : `${used}${unit}（無制限）`)
@@ -49,6 +50,8 @@ async function useCode(code, button) {
 function showLock() {
   const locked = state && state.needed && !state.ok
   $('lockBox').classList.toggle('hidden', !locked)
+  if (locked) startBlob($('lockBlob'))
+  else stopBlob()
   $('lockMsg').textContent = locked ? (state.error || state.warn || '') : ''
   if (locked) setTimeout(() => $('lockCode').focus(), 50)
 }

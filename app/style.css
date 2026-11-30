@@ -1155,9 +1155,67 @@ footer textarea::placeholder { color: #8a94ab; }
 .ai-chip .paid-tag { margin-left: 2px; padding: 0 6px; font-size: 9.5px; vertical-align: 0; }
 
 /* ===== 製品コード ===== */
-.modal.lock { z-index: 50; background: rgba(6, 10, 22, .92); }
-.lock-msg { color: var(--bad); font-weight: 600; }
-.lock-admin { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--paper-line); }
+/* ロック画面：粒のぶよぶよの前に、ガラスの板 */
+.lock {
+  position: fixed; inset: 0; z-index: 50;
+  display: grid; place-items: center;
+  background: radial-gradient(60% 60% at 50% 45%, #121a33 0%, #070a14 70%) #05070d;
+  overflow: hidden;
+  font-family: -apple-system, "SF Pro Display", "Hiragino Sans", sans-serif;
+}
+#lockBlob { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lock-glass {
+  position: relative;
+  width: min(420px, calc(100vw - 40px));
+  padding: 38px 32px 20px;
+  border-radius: 34px;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(140deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .04) 55%, rgba(255, 255, 255, .09));
+  backdrop-filter: blur(30px) saturate(180%);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(255, 255, 255, .08), 0 40px 100px rgba(0, 0, 0, .5);
+  overflow: hidden;
+}
+/* ガラスのつやの反射 */
+.lock-glass::before {
+  content: ""; position: absolute; inset: -40% -20% auto; height: 70%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, .22), transparent);
+  transform: rotate(-12deg); pointer-events: none;
+}
+.lock-icon { position: relative; width: 64px; height: 64px; border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+#lockTitle { position: relative; margin: 16px 0 4px; font-size: 40px; font-weight: 700; letter-spacing: -.02em; line-height: 1.05; }
+.lock-sub { position: relative; margin: 0 0 26px; color: rgba(255, 255, 255, .7); font-size: 14px; }
+.lock-field {
+  position: relative; display: flex; align-items: center; gap: 6px;
+  height: 54px; padding: 0 6px 0 20px; border-radius: 999px;
+  background: rgba(255, 255, 255, .1);
+  border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .25);
+  transition: border-color .2s, background .2s;
+}
+.lock-field:focus-within { border-color: rgba(255, 255, 255, .55); background: rgba(255, 255, 255, .14); }
+.lock .lock-field input {
+  box-shadow: none; border-radius: 0; appearance: none; width: auto;
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent;
+  color: #fff; font: 600 16px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .06em;
+}
+.lock .lock-field input:focus { outline: 0; box-shadow: none; }
+.lock-field input::placeholder { color: rgba(255, 255, 255, .38); }
+.lock-go {
+  flex: none; display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%;
+  background: #fff; color: #0b0f1c; cursor: pointer; transition: transform .15s;
+}
+.lock-go:hover:not(:disabled) { transform: scale(1.06); }
+.lock-go:disabled { opacity: .5; }
+.lock-go svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.lock-go:focus-visible, .lock-links button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.lock-msg { position: relative; min-height: 20px; margin: 10px 0 0; color: #ff9aa0; font-size: 13px; font-weight: 600; }
+.lock-admin { margin-top: 6px; }
+.lock-links { position: relative; display: flex; justify-content: center; gap: 4px; margin-top: 16px; }
+.lock-links button { padding: 8px 12px; border: 0; border-radius: 999px; background: transparent; color: rgba(255, 255, 255, .6); font-size: 12.5px; cursor: pointer; }
+.lock-links button:hover { color: #fff; background: rgba(255, 255, 255, .08); }
 #licRows .srow-ctl input { width: 230px; font-family: var(--code); letter-spacing: .04em; }
 .make-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; padding: 16px; margin: 6px 0 14px; background: var(--night-2); border: 1px solid var(--night-line); border-radius: 14px; }
 .make-form label { display: flex; flex-direction: column; gap: 4px; color: var(--night-sub); font-size: 12px; }

@@ -341,20 +341,24 @@
   </div>
 
   <!-- 製品コードを入れる画面（コードが使えないあいだは、ここから先に進めない） -->
-  <div id="lockBox" class="modal lock hidden" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
-    <div class="modal-card">
-      <h2 id="lockTitle">製品コードを入れてね</h2>
-      <p class="hint">AI Team を使うには製品コードが必要だよ。もらったコード（AITM- から始まる）を入れてね。</p>
-      <label>製品コード <input id="lockCode" placeholder="AITM-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false"></label>
-      <p id="lockMsg" class="up-msg lock-msg" role="status"></p>
-      <div class="modal-btns">
-        <button id="lockUpdate" class="ghost">アップデート</button>
-        <button id="lockAdminOpen" class="ghost">管理者の人はこちら</button>
-        <button id="lockGo" class="main">コードを使う</button>
+  <div id="lockBox" class="lock hidden" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+    <canvas id="lockBlob" aria-hidden="true"></canvas>
+    <div class="lock-glass">
+      <img class="lock-icon" src="../icon.png" alt="">
+      <h1 id="lockTitle">AI Team</h1>
+      <p class="lock-sub">製品コードを入れて、チームを呼ぼう</p>
+      <div class="lock-field">
+        <input id="lockCode" placeholder="AITM-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" aria-label="製品コード">
+        <button id="lockGo" class="lock-go" aria-label="コードを使う"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10.5 5l5 5-5 5"/></svg></button>
       </div>
-      <div id="lockAdmin" class="lock-admin hidden">
-        <label>管理者キー <input id="lockAdminKey" type="password" autocomplete="off"></label>
-        <div class="modal-btns"><button id="lockAdminGo" class="ghost">管理者として入る</button></div>
+      <p id="lockMsg" class="lock-msg" role="status"></p>
+      <div id="lockAdmin" class="lock-field lock-admin hidden">
+        <input id="lockAdminKey" type="password" autocomplete="off" placeholder="管理者キー" aria-label="管理者キー">
+        <button id="lockAdminGo" class="lock-go" aria-label="管理者として入る"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10.5 5l5 5-5 5"/></svg></button>
+      </div>
+      <div class="lock-links">
+        <button id="lockAdminOpen">管理者の人はこちら</button>
+        <button id="lockUpdate">アップデート</button>
       </div>
     </div>
   </div>
