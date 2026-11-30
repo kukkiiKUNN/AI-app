@@ -2,6 +2,12 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.21.9-beta（Claude）
+- Copilot・Cursor を `script` で「ターミナルのふり」をして動かすのをやめて、前と同じふつうの動かし方にもどした（v0.21.4〜0.21.8 の `inTerminal` などを消した）
+  - ユーザーの Mac で試したら、入力なし・出力をファイルへ・ターミナルから切りはなし、のどれでもふつうに動いた
+  - 空っぽだった本当の原因は、Cursor がログインしていなかったことだった（`agent login` が必要）
+  - 返事が空っぽのときに原因さがし用の情報を出す `emptyFail` はそのまま
+
 ## 2026-11-30 v0.21.8-beta（Claude）
 - v0.21.7 でも Mac で「script: tcgetattr/ioctl: Operation not supported on socket」が出ていたのを直した
   - Mac では mkfifo の名前つきパイプも中身はソケットなので、script がエラーになっていた

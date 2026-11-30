@@ -391,29 +391,9 @@ ipcMain.handle('get-usage', async (e, force) => {
 
 // ===== AIを動かす =====
 // 結果は { ok, text, error }
-// Copilot と Cursor は、ターミナルの中でないと何も出さずに終わることがある
-// → script コマンドで「ターミナルのふり」をして動かす
-const NEED_TERMINAL = ['copilot', 'cursor']
-// （コマンドが見つからないときは、そのまま動かして「見つからない」と出す）
-const canWrap = (cmd) => process.platform !== 'win32' && path.isAbsolute(cmd) && fs.existsSync(cmd)
-// 入力には「何も流れてこないパイプ」（sleep の出力）をつなぐ
-// （/dev/null だと「入力おわり」で AI がすぐ終わる。Node のパイプや mkfifo は Mac ではソケットなので script がエラーになる）
-// script が終わったら sleep も止める
-const quote = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`
-function inTerminal(cmd, args) {
-  const inner = process.platform === 'darwin'
-    ? `script -q /dev/null ${[cmd, ...args].map(quote).join(' ')}`
-    : `script -qec ${quote([cmd, ...args].map(quote).join(' '))} /dev/null`
-  return ['/bin/sh', ['-c', `sleep 2147483647 | (${inner}; code=$?; pkill -PIPE -P $$ sleep; exit $code)`]]
-}
-// ターミナルの色や改行の記号をとる
-const cleanText = (text) => text.replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\^D|[\r\x04\x08]/g, '')
-
 function run(who, cmd, args, folder, onLine, extraEnv = {}) {
   return new Promise((done) => {
     if (stopped) return done({ ok: false, text: '', error: '停止しました' })
-    const terminal = NEED_TERMINAL.includes(who) && canWrap(cmd)
-    if (terminal) [cmd, args] = inTerminal(cmd, args)
 
     const group = process.platform !== 'win32'
     const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: group, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -448,7 +428,7 @@ function run(who, cmd, args, folder, onLine, extraEnv = {}) {
     p.stdout.setEncoding('utf8')
     p.stderr.setEncoding('utf8')
     p.stdout.on('data', (d) => {
-      rest += terminal ? cleanText(d) : d
+      rest += d
       const lines = rest.split('\n')
       rest = lines.pop()
       for (const line of lines) {
@@ -1720,17 +1700,11 @@ const TOOLS = {
 }
 
 // 短いコマンドを動かして結果をもらう
-function quick(cmd, args, seconds, terminal = false) {
+function quick(cmd, args, seconds) {
   return new Promise((done) => {
-    const wrapped = terminal && canWrap(cmd)
-    if (wrapped) [cmd, args] = inTerminal(cmd, args)
-    const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, detached: wrapped, stdio: ['ignore', 'pipe', 'pipe'] })
+    const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
-    // 時間切れ：ターミナルのふりをしているときは、中の sleep や AI もまとめて止める
-    const timer = setTimeout(() => {
-      out += '\n（時間切れ）'
-      try { if (wrapped) process.kill(-p.pid, 'SIGTERM'); else p.kill() } catch {}
-    }, seconds * 1000)
+    const timer = setTimeout(() => { out += '\n（時間切れ）'; p.kill() }, seconds * 1000)
     p.stdout.on('data', (d) => (out += d))
     p.stderr.on('data', (d) => (out += d))
     p.on('error', (e) => { clearTimeout(timer); done({ ok: false, out: '', missing: e.code === 'ENOENT' }) })
@@ -1786,8 +1760,7 @@ ipcMain.handle('check-account', async (e, who) => {
 
 ipcMain.handle('test-account', async (e, who) => {
   const tool = TOOLS[who]
-  const r = await quick(cmdFor(tool.cmd), tool.test, 120, NEED_TERMINAL.includes(who))
-  if (NEED_TERMINAL.includes(who)) r.out = cleanText(r.out).trim()
+  const r = await quick(cmdFor(tool.cmd), tool.test, 120)
   if (r.missing) return { ok: false, out: 'インストールされてないよ' }
   let out = r.out
 
