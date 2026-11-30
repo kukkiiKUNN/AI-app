@@ -285,6 +285,7 @@ for (const who of AGENTS) {
       <div class="chip">待機中</div>
     </div>
     <p class="agent-doing"></p>
+    <p class="agent-eta"></p>
     <div class="approvals"></div>
     <div class="usage"></div>
     <div class="log-head"><h3>作業ログ</h3><button class="logBtn">詳細を隠す</button></div>
@@ -299,7 +300,7 @@ for (const who of AGENTS) {
   cards[who] = {
     card, tab, feed: card.querySelector('.feed'), chip: card.querySelector('.chip'),
     usage: card.querySelector('.usage'), doing: card.querySelector('.agent-doing'), job: card.querySelector('.job'),
-    approvals: card.querySelector('.approvals'),
+    approvals: card.querySelector('.approvals'), eta: card.querySelector('.agent-eta'),
   }
 }
 
@@ -330,6 +331,7 @@ function renderAgent(who) {
     : skipRoles(current).includes(role) ? '担当なし' : ROLE_LABELS[role] + ' 担当'
   c.tab.classList.toggle('hidden', !inTeam(current, who))
   c.doing.textContent = person.state === 'work' || person.state === 'error' ? person.doing : ''
+  c.eta.textContent = person.state === 'work' && person.eta ? etaText(person.eta) : ''
   office?.setDoing(who, person.state === 'work' ? person.doing : '')
   office?.setState(who, person.state)
   office?.setVerdict(who, person.verdict)
@@ -425,7 +427,11 @@ window.api.onMessage(({ who, type, data }) => {
 
   const person = project.people[who]
   if (!person) return
-  if (type === 'state') person.state = data
+  if (type === 'state') {
+    person.state = data
+    if (data !== 'work') person.eta = null   // 作業が終わったら完了予定は消す
+  }
+  if (type === 'eta') person.eta = data
   if (type === 'doing') {
     person.doing = data
     addMsg(project, who, 'log', '→ ' + data)
@@ -442,7 +448,7 @@ window.api.onMessage(({ who, type, data }) => {
     addMsg(project, who, kind, data.trim())
   }
   if (type === 'state' || type === 'doing') renderSummary(project)
-  if (project === current && ['state', 'doing', 'verdict', 'fail'].includes(type)) renderAgent(who)
+  if (project === current && ['state', 'doing', 'verdict', 'fail', 'eta'].includes(type)) renderAgent(who)
 })
 
 async function start(agent = null) {
@@ -850,9 +856,11 @@ setInterval(refreshUsage, 60 * 1000)   // 1分ごとに更新（残り時間の�
 
 
 // ===== モデルと使用量 =====
+// 思考量の名前は、それぞれのアプリの画面と同じ言い方にする
 const EFFORT_NAMES = {
-  minimal: 'とても少ない', low: '少ない（速い）', medium: 'ふつう',
-  high: '多い（かしこい）', xhigh: 'とても多い', max: '最大',
+  claude: { low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' },          // Claude Code の /effort
+  codex: { none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High',
+    xhigh: 'Extra High', max: 'Max', ultra: 'Ultra' },                                       // ChatGPT / Codex の画面
 }
 
 function modelName(who, id) {
@@ -860,8 +868,8 @@ function modelName(who, id) {
   return modelOptions?.[who]?.models.find((m) => m.id === id)?.name || id
 }
 
-function effortName(id) {
-  return id ? EFFORT_NAMES[id] || id : 'いつもの'
+function effortName(id, who) {
+  return id ? EFFORT_NAMES[who]?.[id] || id : 'いつもの'
 }
 
 // そのモデルで選べる使用量
@@ -895,7 +903,7 @@ function fillSettingsEfforts(who) {
   if (!select) return
   const model = document.querySelector(`[data-models="${who}"]`)?.value
   const now = select.options.length ? select.value : defaults[select.dataset.key] || ''
-  fillSelect(select, effortsFor(who, model).map((e) => [e, effortName(e)]), now, [['', 'いつもの']])
+  fillSelect(select, effortsFor(who, model).map((e) => [e, effortName(e, who)]), now, [['', 'いつもの']])
 }
 
 async function loadModelOptions(again = false) {
@@ -938,7 +946,7 @@ function makeTeamRows(saved) {
       <div class="who"><span class="dot" style="--c:${color}"></span>${PEOPLE[who].name}</div>
       <label>人数 <select class="count"></select></label>
       <label>モデル <select class="model"></select></label>
-      ${who === 'gemini' ? '<div class="none">使用量の設定なし</div>' : '<label>使用量 <select class="effort"></select></label>'}`
+      ${who === 'gemini' ? '<div class="none">思考量の設定なし</div>' : '<label>思考量 <select class="effort"></select></label>'}`
     const count = row.querySelector('.count')
     const now = saved.team?.[who] ?? 1
     if (projMode === 'new') {
@@ -964,8 +972,8 @@ function makeTeamRows(saved) {
       if (!effort) return
       const pick = model.value === '__default' ? defaults[who + 'Model'] : model.value
       const now = effort.options.length ? effort.value : saved[who + 'Effort'] ?? '__default'
-      fillSelect(effort, effortsFor(who, pick).map((e) => [e, effortName(e)]), now, [
-        ['__default', `標準（${effortName(defaults[who + 'Effort'])}）`],
+      fillSelect(effort, effortsFor(who, pick).map((e) => [e, effortName(e, who)]), now, [
+        ['__default', `標準（${effortName(defaults[who + 'Effort'], who)}）`],
         ['', 'いつもの'],
       ])
     }
@@ -1299,3 +1307,33 @@ $('bellClear').onclick = () => {
   renderBell()
 }
 renderBell()
+
+
+// ===== 完了予定 =====
+// 「⏱ 完了予定 16:20ごろ（あと12分）」
+function etaText(eta) {
+  const at = new Date(eta.at)
+  const left = Math.round((eta.at - Date.now()) / 60000)
+  const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}ごろ`
+  if (left <= 0) return `⏱ 完了予定 ${time}（予定をすぎてるよ）`
+  const howLong = left >= 60 ? `${Math.floor(left / 60)}時間${left % 60}分` : `${left}分`
+  return `⏱ 完了予定 ${time}（あと${howLong}）`
+}
+// 残り時間を1分ごとに更新
+setInterval(() => {
+  if (current) for (const who of AGENTS) if (current.people[who].eta) renderAgent(who)
+}, 30 * 1000)
+
+// ===== アカウントのアイコン（Mac に入っている各アプリのアイコン） =====
+window.api.agentIcons().then((icons) => {
+  for (const who of AGENTS) {
+    if (!icons?.[who]) continue
+    const face = $('acc-' + who)?.querySelector('.face')
+    if (!face) continue
+    const img = new Image()
+    img.src = icons[who]
+    img.alt = PEOPLE[who].name
+    face.replaceChildren(img)
+    face.classList.add('has-icon')
+  }
+}).catch(() => {})

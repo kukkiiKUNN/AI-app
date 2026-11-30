@@ -447,7 +447,7 @@ const CLAUDE_MODELS = [
   { id: 'sonnet[1m]', name: 'Sonnet（長い文章OK・100万トークン）' },
 ]
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
-const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh']
+const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh']
 
 // JSONの中から「モデルっぽいもの」のリストを探す
 function findModelList(obj) {
@@ -515,6 +515,19 @@ ipcMain.handle('get-model-options', async (e, again) => {
 // edit = true  → 実装・修正担当（書き込みOK）
 // edit = false → レビュー担当（読むだけ）
 // edit = null  → 個別指示（設定画面の「ファイル操作」のまま）
+// ----- 完了予定 -----
+// 「完了予定: 約12分」を見つけたら、時刻にして画面に送る（1回の作業で1回だけ）
+const etaSent = new Set()
+function findEta(who, text) {
+  if (etaSent.has(who) || !text) return
+  const m = /完了予定\s*[:：]\s*(?:約|およそ|だいたい)?\s*(\d+(?:\.\d+)?)\s*(分|時間)/.exec(text)
+  if (!m) return
+  const minutes = Number(m[1]) * (m[2] === '時間' ? 60 : 1)
+  if (!(minutes > 0 && minutes < 24 * 60)) return
+  etaSent.add(who)
+  say(who, 'eta', { minutes, at: Date.now() + minutes * 60 * 1000 })
+}
+
 // ----- 許可の範囲（⚙️ 設定でAIごとに選ぶ） -----
 // ask = すべて許可が必要 / important = 重要なものだけ / full = フルアクセス
 function levelOf(agent) {
@@ -650,6 +663,28 @@ ipcMain.handle('allow-safe-gemini', () => {
   }
 })
 
+// Mac に入っている各アプリのアイコンを借りる（なければ null）
+const APP_PLACES = {
+  claude: ['Claude.app'],
+  codex: ['Codex.app', 'ChatGPT.app'],
+  gemini: ['Antigravity.app', 'Google Antigravity.app', 'Gemini.app'],
+}
+ipcMain.handle('agent-icons', async () => {
+  const out = {}
+  for (const [who, names] of Object.entries(APP_PLACES)) {
+    out[who] = null
+    for (const name of names) {
+      const file = [path.join('/Applications', name), path.join(os.homedir(), 'Applications', name)].find((f) => fs.existsSync(f))
+      if (!file) continue
+      try {
+        out[who] = (await app.getFileIcon(file, { size: 'large' })).toDataURL()
+        break
+      } catch {}
+    }
+  }
+  return out
+})
+
 ipcMain.handle('set-badge', (e, n) => {
   if (app.dock) app.dock.setBadge(n > 0 ? String(n) : '')
 })
@@ -672,7 +707,7 @@ async function askClaude(folder, prompt, again, edit = null, resume = '') {
 
     if (ev.type === 'assistant' && ev.message) {
       for (const part of ev.message.content || []) {
-        if (part.type === 'text') say('claude', 'text', part.text)
+        if (part.type === 'text') { say('claude', 'text', part.text); findEta('claude', part.text) }
         // 助っ人（サブエージェント）の作業には印をつける（3Dで別の社員を動かす）
         if (part.type === 'tool_use') say('claude', 'doing', (ev.parent_tool_use_id ? '助っ人: ' : '') + toolText(part))
       }
@@ -726,7 +761,7 @@ async function askCodex(folder, prompt, shot, edit = null) {
       say('codex', 'doing', 'コマンドを実行中… ' + item.command.split('\n')[0].slice(0, 110))
     }
     if (event?.type !== 'item.completed' || !item) return
-    if (item.type === 'agent_message' && item.text) answer = item.text
+    if (item.type === 'agent_message' && item.text) { answer = item.text; findEta('codex', item.text) }
     if (item.type === 'command_execution') {
       // サンドボックスに止められたコマンドを覚えておく
       if (item.status === 'declined' || /Operation not permitted|Read-only file system|sandbox|permission denied/i.test(item.aggregated_output || '')) {
@@ -764,7 +799,7 @@ async function askGemini(folder, prompt, edit = null) {
   args.push(...geminiArgs(edit))
   if (opt('geminiModel')) args.push('--model', opt('geminiModel'))
 
-  const r = await run('gemini', cmdFor('agy'), args, folder, (line) => say('gemini', 'log', line))
+  const r = await run('gemini', cmdFor('agy'), args, folder, (line) => { say('gemini', 'log', line); findEta('gemini', line) })
 
   // エラーの文は stderr に出ることがあるので、全部まとめて見る
   const said = [r.error, r.errText, r.text].filter(Boolean).join('\n')
@@ -1003,6 +1038,7 @@ function askAgent(agent, folder, prompt, work, shot, resume = '') {
   if (stopped) return { ok: false }
   say(agent, 'state', 'work')
   say(agent, 'doing', workText[work])
+  etaSent.delete(agent)   // 新しい作業なので、完了予定をもう一回聞く
   // 担当に合わせて権限を切り替える
   const edit = work === 'build' || work === 'fix' ? true : work === 'single' ? null : false
   if (agent === 'claude') return askClaude(folder, prompt, work === 'fix', edit, resume)

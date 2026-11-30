@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('api', {
   answerApproval: ask('answer-approval'),
   allowSafeGemini: ask('allow-safe-gemini'),
   setBadge: ask('set-badge'),
+  agentIcons: ask('agent-icons'),
   getModelOptions: ask('get-model-options'),
   getProjectSettings: ask('get-project-settings'),
   saveProjectSettings: ask('save-project-settings'),

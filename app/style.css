@@ -660,3 +660,10 @@ input, select {
 .approvals.flash .approval { animation: flash 1s 2; }
 @keyframes flash { 50% { box-shadow: 0 0 0 4px rgba(245, 185, 66, .5); } }
 .level-hint { margin-top: -4px; font-size: 11px; }
+
+/* 完了予定 */
+.agent-eta { margin: 0 12px 8px; padding: 6px 10px; border-radius: 8px; background: #1b2132; color: #a9c3ff; font-size: 12px; font-weight: 700; }
+.agent-eta:empty { display: none; }
+/* アカウントのアイコン */
+.account .face.has-icon { background: none; }
+.account .face img { width: 36px; height: 36px; object-fit: contain; }

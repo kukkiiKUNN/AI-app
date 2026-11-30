@@ -2,6 +2,16 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.9.0-beta（Claude）
+- 「使用量（考える深さ）」を **思考量** に名前を変えて、各アプリと同じ言い方で表示（app.js の `EFFORT_NAMES`）
+  - Claude：low / medium / high / xhigh / max（Claude Code の /effort と同じ）
+  - Codex：Low / Medium / High / Extra High（ChatGPT・Codex の画面と同じ。None / Minimal / Max / Ultra も）
+  - Codex の思考量の一覧がとれないときの予備を low〜xhigh に
+- **完了予定**：どの指示文にも「最初に『完了予定: 約○分』と1行書いて」を追加（settings.js の `ETA`）
+  - main.js の `findEta` が Claude のテキスト・Codex の agent_message・Gemini の出力行から読んで、`eta` メッセージ（minutes, at）を送る。1回の作業で1回だけ
+  - カードに「⏱ 完了予定 16:20ごろ（あと12分）」。30秒ごとに更新、作業が終わったら消える
+- 設定のアカウントの丸いアイコンを、Mac に入っている各アプリ（Claude.app / Codex.app・ChatGPT.app / Antigravity.app）のアイコンに（`app.getFileIcon`、`agent-icons`）。入ってなければ今までの文字の丸
+
 ## 2026-11-30 v0.8.1-beta（Claude）
 - 修正：Gemini（agy）が許可なしで止められても、正常終了（exit 0）・返事なしで終わるため「完了・レビューも通った」と表示されていた
   - `run()` の結果に `errText`（stderr）を入れて、agy の「cannot prompt / auto-denied」を見分けて失敗にする
