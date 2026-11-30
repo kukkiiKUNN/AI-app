@@ -924,10 +924,12 @@ function openSettings() {
   loadSettings().catch(() => showSaved('設定を読み込めなかったよ', true))
   checkAccounts()
   renderSetUsage()
+  markSide()
   $('setClose').focus()
 }
 function closeSettings() {
   $('setBox').classList.add('hidden')
+  markSide()
 }
 $('setUpdate').onclick = () => checkUpdate(true)
 document.addEventListener('keydown', (event) => {
@@ -940,6 +942,7 @@ $('recheckBtn').onclick = checkAccounts
 // ===== 左メニューの中身 =====
 $('sideProjects').onclick = () => {
   setSideMenu(false)
+  closeSettings()
   if (current) $('projectMenuBtn').click()
 }
 $('sideSettings').onclick = () => {
@@ -948,12 +951,14 @@ $('sideSettings').onclick = () => {
 }
 // 今どの画面か（プロジェクト一覧のときは、そこに印）
 function markSide() {
-  if (current) $('sideProjects').removeAttribute('aria-current')
-  else $('sideProjects').setAttribute('aria-current', 'page')
+  const setting = !$('setBox').classList.contains('hidden')
+  $('sideProjects').toggleAttribute('aria-current', !setting && !current)
+  $('sideSettings').toggleAttribute('aria-current', setting)
 }
 new MutationObserver(markSide).observe($('projectMenu'), { attributes: true, attributeFilter: ['class'] })
 markSide()
 $('setClose').onclick = closeSettings
+$('projectMenuBtn').addEventListener('click', closeSettings)   // 上のバーの「← プロジェクト一覧」でも閉じる
 
 // 変えたらすぐ保存（保存ボタンはなし）
 let saveTimer = null
@@ -1080,9 +1085,8 @@ function renderSetUsage() {
   box.innerHTML = ['claude', 'codex', 'gemini'].map((who) => {
     const color = '#' + PEOPLE[who].color.toString(16).padStart(6, '0')
     return `<div class="set-u" style="--c:${color}">
-      <h3 class="set-sub"><span class="dot"></span>${NAMES[who]}<button class="set-btn" data-more="${who}">詳しく見る</button></h3>
+      <h3 class="set-sub"><span class="dot"></span>${NAMES[who]}<button class="set-btn" data-more="${who}" title="${DETAIL_HINT[who]}">詳しく見る</button></h3>
       <div class="set-u-list" data-who="${who}"></div>
-      <p class="set-note">${DETAIL_HINT[who]}</p>
     </div>`
   }).join('')
   for (const who of ['claude', 'codex', 'gemini']) {
@@ -1107,17 +1111,27 @@ function renderSetUsage() {
 
 async function refreshUsage(force = false) {
   showUsage(await window.api.getUsage(force))
+  usageAt = Date.now()
+  showUsageAge()
 }
 refreshUsage()
-setInterval(refreshUsage, 60 * 1000)
+setInterval(refreshUsage, 60 * 1000)   // 1分ごとに更新（残り時間のため）
+
+// 「○分前に更新」
+let usageAt = 0
+function showUsageAge() {
+  if (!usageAt) return
+  const min = Math.floor((Date.now() - usageAt) / 60000)
+  $('usageAge').textContent = min < 1 ? 'たった今更新' : `${min}分前に更新`
+}
+setInterval(showUsageAge, 20 * 1000)
 $('usageNow').onclick = async () => {
   $('usageNow').disabled = true
-  $('usageNow').textContent = '更新中…'
+  $('usageNow').classList.add('spinning')
   await refreshUsage(true).catch(() => {})
   $('usageNow').disabled = false
-  $('usageNow').textContent = '今すぐ更新'
-}   // 1分ごとに更新（残り時間のため）
-
+  $('usageNow').classList.remove('spinning')
+}
 
 // ===== モデルと使用量 =====
 // 思考量の名前は、それぞれのアプリの画面と同じ言い方にする

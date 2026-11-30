@@ -62,8 +62,11 @@
       </section>
 
       <section class="set-sec hidden" data-sec="usage">
-        <h1>使用状況</h1>
-        <p class="set-lead">それぞれのAIの、残りの使用量とリセットの時間だよ。1分ごとに更新するよ <button id="usageNow" class="set-btn">今すぐ更新</button></p>
+        <div class="set-h1-row">
+          <h1>使用状況</h1>
+          <div class="set-fresh"><span id="usageAge">まだ更新してないよ</span>
+            <button id="usageNow" class="set-icon-btn" aria-label="今すぐ更新" title="今すぐ更新"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.4 1.6v3h-3"/></svg></button></div>
+        </div>
         <div id="setUsage" class="set-usage"></div>
       </section>
 

@@ -849,7 +849,7 @@ footer textarea::placeholder { color: #8a94ab; }
 .side-item svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .side-item:hover { background: var(--paper-3); }
 .side-item:focus-visible { outline: 3px solid #7f9fd8; outline-offset: -3px; }
-.side-item[aria-current="page"] { background: var(--ink); color: var(--paper); }
+.side-item[aria-current] { background: var(--ink); color: var(--paper); }
 .side-grab { position: absolute; left: 0; top: 0; bottom: 0; width: 14px; pointer-events: auto; cursor: e-resize; touch-action: none; }
 #sideMenu.open .side-grab { pointer-events: none; }
 .side-btn { display: grid; place-content: center; gap: 4px; width: 36px; height: 36px; padding: 0; }
@@ -862,19 +862,17 @@ footer textarea::placeholder { color: #8a94ab; }
    設定：画面いっぱいのページ（左に項目、右に中身）
    ========================================================= */
 .set-page {
-  position: fixed; inset: 0; z-index: 25;
+  position: fixed; top: 56px; left: 0; right: 0; bottom: 0; z-index: 6;   /* 上のバーと左メニューは使える */
   display: grid; grid-template-columns: 280px minmax(0, 1fr);
   background: var(--night); color: var(--night-text);
   --line: var(--night-line); --text: var(--night-text); --sub: var(--night-sub); --field: var(--night-2);
 }
 .set-side {
   display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto;
-  padding: 46px 14px 20px;                        /* 上は信号ボタンのぶんあける */
+  padding: 24px 14px 20px;
   background: #0b111e; border-right: 1px solid var(--night-line);
-  -webkit-app-region: drag;
 }
-.set-side > * { -webkit-app-region: no-drag; }
-.set-side h2 { font: 700 20px var(--round); padding: 0 10px 10px; -webkit-app-region: drag; }
+.set-side h2 { font: 700 20px var(--round); padding: 0 10px 10px; }
 .set-search { position: relative; display: block; margin-bottom: 8px; }
 .set-search svg { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); fill: none; stroke: var(--night-sub); stroke-width: 1.7; stroke-linecap: round; }
 .set-search input { width: 100%; padding: 9px 12px 9px 36px; border-radius: 999px; background: var(--night-2); font-size: 13px; }
@@ -887,15 +885,15 @@ footer textarea::placeholder { color: #8a94ab; }
 }
 .set-nav-item svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .set-nav-item:hover { background: var(--night-2); }
-.set-nav-item[aria-current="page"] { background: var(--night-3); font-weight: 700; }
+.set-nav-item[aria-current] { background: var(--night-3); font-weight: 700; }
 .set-nohit { padding: 12px; color: var(--night-sub); }
 
-.set-main { position: relative; min-height: 0; overflow-y: auto; padding: 56px clamp(24px, 7vw, 120px) 80px; -webkit-app-region: no-drag; }
+.set-main { position: relative; min-height: 0; overflow-y: auto; padding: 40px clamp(24px, 7vw, 120px) 80px; }
 .set-sec { max-width: 760px; }
 .set-sec h1 { font: 700 34px/1.2 var(--round); }
 .set-lead { margin: 8px 0 26px; color: var(--night-sub); font-size: 14px; line-height: 1.7; }
 .set-close {
-  position: fixed; top: 16px; right: 18px; z-index: 2; width: 36px; height: 36px; padding: 0;
+  position: fixed; top: 70px; right: 18px; z-index: 2; width: 36px; height: 36px; padding: 0;
   display: grid; place-items: center; background: transparent; border: 0; border-radius: 10px; color: var(--night-text);
 }
 .set-close:hover { background: var(--night-2); }
@@ -960,3 +958,11 @@ footer textarea::placeholder { color: #8a94ab; }
   .srow-ctl select, .srow-ctl input:not(.set-num), .set-meter { width: 100%; }
 }
 .set-page .level-hint { padding-left: 0; margin: 0; font-size: 12.5px; }
+
+/* 見出しの右に「○分前に更新 ↻」 */
+.set-h1-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.set-fresh { display: flex; align-items: center; gap: 8px; color: var(--night-sub); font-size: 12.5px; padding-bottom: 4px; }
+.set-icon-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; background: var(--night-2); border: 1px solid var(--night-line); border-radius: 999px; color: var(--night-text); }
+.set-icon-btn:hover:not(:disabled) { background: var(--night-3); }
+.set-icon-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.set-icon-btn.spinning svg { animation: up-spin .9s linear infinite; }
