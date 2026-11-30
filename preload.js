@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('api', {
   testAccount: ask('test-account'),
   openTerminal: ask('open-terminal'),
   whereNode: ask('where-node'),
+  getUsage: ask('get-usage'),
 
   // アップデート
   version: ask('version'),

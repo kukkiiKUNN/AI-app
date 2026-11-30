@@ -33,6 +33,7 @@ for (const who of ['claude', 'codex', 'gemini']) {
       <button class="logBtn">ログ表示</button>
       <div class="chip">待機中</div>
     </div>
+    <div class="usage"></div>
     <div class="feed"></div>`
   $('cards').appendChild(card)
 
@@ -41,7 +42,7 @@ for (const who of ['claude', 'codex', 'gemini']) {
     card.classList.toggle('hideLogs')
     logBtn.textContent = card.classList.contains('hideLogs') ? 'ログ表示' : 'ログ非表示'
   }
-  cards[who] = { card, feed: card.querySelector('.feed'), chip: card.querySelector('.chip') }
+  cards[who] = { card, feed: card.querySelector('.feed'), chip: card.querySelector('.chip'), usage: card.querySelector('.usage') }
 }
 
 // カードにメッセージを足す
@@ -83,6 +84,7 @@ function setBusy(on) {
 // ----- AIからのメッセージ -----
 window.api.onMessage(({ who, type, data }) => {
   if (who === 'boss') {
+    if (type === 'usage') showUsage(data)
     if (type === 'update') $('upMsg').textContent = data
     if (type === 'step') setStep(data)
     if (type === 'round') {
@@ -324,3 +326,80 @@ $('setSave').onclick = async () => {
 loadSettings().then((s) => {
   if (s.maxFix !== undefined) $('maxFix').value = String(Math.min(3, s.maxFix))
 })
+
+
+// ===== 残り使用量 =====
+const WINDOW_NAMES = {
+  five_hour: '5時間',
+  seven_day: '1週間',
+  seven_day_opus: '1週間(Opus)',
+  seven_day_sonnet: '1週間(Sonnet)',
+  quota: '上限',
+}
+const EMPTY_TEXT = {
+  claude: 'まだ情報なし（1回動かすと出るよ）',
+  codex: 'まだ情報なし（Codexを1回使うと出るよ）',
+  gemini: '上限に当たったときだけ出るよ',
+}
+const DETAIL_HINT = {
+  claude: 'claude の中で /usage と打つと詳しく見られるよ',
+  codex: 'codex の中で /status と打つと詳しく見られるよ',
+  gemini: 'agy の中で /usage と打つと詳しく見られるよ',
+}
+
+// 「16:30にリセット（あと2時間5分）」みたいな文にする
+function resetText(ms) {
+  if (!ms) return ''
+  const left = ms - Date.now()
+  if (left <= 0) return 'リセット済み'
+  const d = new Date(ms)
+  const sameDay = d.toDateString() === new Date().toDateString()
+  const when = (sameDay ? '' : `${d.getMonth() + 1}/${d.getDate()} `) +
+    `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+  const h = Math.floor(left / 3600000)
+  const m = Math.floor((left % 3600000) / 60000)
+  const howLong = h >= 24 ? `${Math.floor(h / 24)}日${h % 24}時間` : h ? `${h}時間${m}分` : `${m}分`
+  return `${when}にリセット（あと${howLong}）`
+}
+
+let lastUsage = null
+
+function showUsage(data) {
+  if (data) lastUsage = data
+  if (!lastUsage) return
+  for (const who of ['claude', 'codex', 'gemini']) {
+    const box = cards[who].usage
+    const list = lastUsage[who] || {}
+    let html = ''
+    for (const [name, w] of Object.entries(list)) {
+      const done = w.resetAt && w.resetAt < Date.now()   // もうリセットされた
+      let left = w.used == null ? null : Math.max(0, Math.round(100 - w.used))
+      let label
+      if (done) { left = 100; label = 'リセット済み' }
+      else if (left != null) label = `残り ${left}%`
+      else if (w.status === 'rejected') { left = 0; label = '上限に達した' }
+      else if (w.status === 'allowed_warning') label = 'もうすぐ上限'
+      else label = 'まだ大丈夫'
+      const color = left == null ? (w.status === 'allowed_warning' ? 'mid' : 'unknown') : left < 15 ? 'low' : left < 40 ? 'mid' : 'ok'
+      html += `
+        <div class="u-row">
+          <span class="u-name">${WINDOW_NAMES[name] || name}</span>
+          <span class="u-bar"><i class="${color}" style="width:${left == null ? 100 : left}%"></i></span>
+          <span class="u-left">${label}</span>
+          <span class="u-reset">${done ? '' : resetText(w.resetAt)}</span>
+        </div>`
+    }
+    box.innerHTML = (html || `<div class="u-empty">${EMPTY_TEXT[who]}</div>`) +
+      `<button class="u-more" title="${DETAIL_HINT[who]}">詳しく</button>`
+    box.querySelector('.u-more').onclick = async () => {
+      await window.api.openTerminal(who, 'usage')
+      addMsg(who, 'answer', `ターミナルを開いたよ。${DETAIL_HINT[who]}`)
+    }
+  }
+}
+
+async function refreshUsage() {
+  showUsage(await window.api.getUsage())
+}
+refreshUsage()
+setInterval(refreshUsage, 60 * 1000)   // 1分ごとに更新（残り時間のため）

@@ -101,6 +101,118 @@ function say(who, type, data) {
   if (win && !win.isDestroyed()) win.webContents.send('ai', { who, type, data })
 }
 
+// ===== 残り使用量 =====
+// 覚えておくファイル（アプリを閉じても消えない）
+const usageFile = path.join(app.getPath('userData'), 'usage.json')
+let usage = { claude: {}, gemini: {} }
+try { usage = { ...usage, ...JSON.parse(fs.readFileSync(usageFile, 'utf8')) } } catch {}
+
+function saveUsage() {
+  try {
+    fs.mkdirSync(path.dirname(usageFile), { recursive: true })
+    fs.writeFileSync(usageFile, JSON.stringify(usage, null, 2))
+  } catch {}
+  say('boss', 'usage', getUsage())
+}
+
+// 秒でもミリ秒でも、ミリ秒にそろえる
+function toMs(t) {
+  if (!t) return null
+  if (typeof t === 'string') return Date.parse(t) || null
+  return t < 1e12 ? t * 1000 : t
+}
+
+// Claude: 作業中に出てくる rate_limit_event を覚える
+function saveClaudeLimit(info) {
+  if (!info) return
+  const name = info.rateLimitType || 'five_hour'
+  const used = info.utilization ?? info.used_percentage ?? null
+  usage.claude[name] = {
+    status: info.status,
+    resetAt: toMs(info.resetsAt),
+    used: used === null ? null : (used <= 1 ? used * 100 : used),
+    time: Date.now(),
+  }
+  saveUsage()
+}
+
+// Gemini: エラー文の「reset after 144h24m50s」からリセット時刻を読む
+function saveGeminiLimit(text) {
+  const m = /reset after\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?/i.exec(text || '')
+  if (m) {
+    const ms = ((+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0)) * 1000
+    usage.gemini.quota = { status: 'rejected', resetAt: Date.now() + ms, used: 100, time: Date.now() }
+    saveUsage()
+  } else if (/RESOURCE_EXHAUSTED|quota (reached|exceeded)/i.test(text || '')) {
+    usage.gemini.quota = { status: 'rejected', resetAt: null, used: 100, time: Date.now() }
+    saveUsage()
+  }
+}
+
+// Codex: ~/.codex/sessions の一番新しい記録から rate_limits を読む
+function newestFile(dir, depth = 0) {
+  let best = null
+  let items = []
+  try { items = fs.readdirSync(dir, { withFileTypes: true }) } catch { return null }
+  for (const item of items) {
+    const full = path.join(dir, item.name)
+    let found = null
+    if (item.isDirectory() && depth < 4) found = newestFile(full, depth + 1)
+    else if (item.name.endsWith('.jsonl')) found = { file: full, time: fs.statSync(full).mtimeMs }
+    if (found && (!best || found.time > best.time)) best = found
+  }
+  return best
+}
+
+function findKey(obj, key) {
+  if (!obj || typeof obj !== 'object') return null
+  if (obj[key]) return obj[key]
+  for (const v of Object.values(obj)) {
+    const r = findKey(v, key)
+    if (r) return r
+  }
+  return null
+}
+
+function readCodexUsage() {
+  const home2 = process.env.CODEX_HOME || path.join(home, '.codex')
+  const newest = newestFile(path.join(home2, 'sessions'))
+  if (!newest) return {}
+  let text = ''
+  try {
+    const all = fs.readFileSync(newest.file, 'utf8')
+    text = all.slice(-300000)
+  } catch { return {} }
+  const lines = text.split('\n').filter((l) => l.includes('rate_limits')).reverse()
+  for (const line of lines) {
+    try {
+      const j = JSON.parse(line)
+      const limits = findKey(j, 'rate_limits')
+      if (!limits) continue
+      const lineTime = Date.parse(j.timestamp) || newest.time
+      const out = {}
+      for (const name of ['primary', 'secondary']) {
+        const w = limits[name]
+        if (!w) continue
+        const resetAt = toMs(w.resets_at) ||
+          (w.resets_in_seconds != null ? lineTime + w.resets_in_seconds * 1000 : null)
+        const minutes = w.window_minutes || (w.limit_window_seconds ? w.limit_window_seconds / 60 : null)
+        out[minutes && minutes > 1440 ? 'seven_day' : 'five_hour'] = {
+          used: w.used_percent, resetAt, time: lineTime,
+        }
+      }
+      return out
+    } catch {}
+  }
+  return {}
+}
+
+function getUsage() {
+  return { claude: usage.claude, codex: readCodexUsage(), gemini: usage.gemini }
+}
+
+ipcMain.handle('get-usage', () => getUsage())
+
 // ===== AIを動かす =====
 // 結果は { ok, text, error }
 function run(who, cmd, args, folder, onLine) {
@@ -199,6 +311,7 @@ async function askClaude(folder, prompt, again) {
         if (part.type === 'tool_use') say('claude', 'doing', toolText(part))
       }
     }
+    if (ev.type === 'rate_limit_event') saveClaudeLimit(ev.rate_limit_info)
     if (ev.type === 'result') {
       answer = ev.result || ''
       if (ev.is_error) claudeError = answer || 'Claudeがエラーを返したよ'
@@ -232,6 +345,7 @@ async function askCodex(folder, prompt) {
     fs.unlinkSync(outFile)
   }
   if (stopped) { say('codex', 'state', 'idle'); return { ok: false } }
+  say('boss', 'usage', getUsage())
   if (!r.ok) { showFail('codex', r.error); return { ok: false } }
   say('codex', 'answer', answer || '（返事がなかったよ）')
   say('codex', 'state', 'done')
@@ -248,6 +362,7 @@ async function askGemini(folder, prompt) {
 
   const r = await run('gemini', cmdFor('agy'), args, folder, (line) => say('gemini', 'log', line))
 
+  saveGeminiLimit((r.error || '') + '\n' + r.text)
   if (stopped) { say('gemini', 'state', 'idle'); return { ok: false } }
   if (!r.ok) { showFail('gemini', r.error); return { ok: false } }
   say('gemini', 'answer', r.text.trim() || '（返事がなかったよ）')
@@ -373,7 +488,8 @@ const TOOLS = {
     install: 'curl -fsSL https://claude.ai/install.sh | bash',
     login: 'claude auth login',
     logout: 'claude auth logout',
-    test: ['-p', '「OK」とだけ返事して'],
+    test: ['-p', '「OK」とだけ返事して', '--output-format', 'stream-json', '--verbose'],
+    usage: 'claude',                    // 中で /usage と打つ
   },
   codex: {
     cmd: 'codex',
@@ -381,6 +497,7 @@ const TOOLS = {
     login: 'codex login',
     logout: 'codex logout',
     test: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '「OK」とだけ返事して'],
+    usage: 'codex',                     // 中で /status と打つ
   },
   gemini: {
     cmd: 'agy',
@@ -388,6 +505,7 @@ const TOOLS = {
     login: 'agy',                       // 起動するとログイン画面が出る
     logout: 'agy',                      // 中で /logout と打つ
     test: ['-p', '「OK」とだけ返事して'],
+    usage: 'agy',                       // 中で /usage と打つ
   },
 }
 
@@ -449,7 +567,23 @@ ipcMain.handle('test-account', async (e, who) => {
   const tool = TOOLS[who]
   const r = await quick(cmdFor(tool.cmd), tool.test, 120)
   if (r.missing) return { ok: false, out: 'インストールされてないよ' }
-  return { ok: r.ok, out: r.out.split('\n').slice(-8).join('\n') }
+  let out = r.out
+
+  // Claude は JSON で返ってくるので、使用量を覚えて、返事だけ取り出す
+  if (who === 'claude') {
+    const texts = []
+    for (const line of r.out.split('\n')) {
+      try {
+        const ev = JSON.parse(line)
+        if (ev.type === 'rate_limit_event') saveClaudeLimit(ev.rate_limit_info)
+        if (ev.type === 'result') texts.push(ev.result)
+      } catch { texts.push(line) }
+    }
+    out = texts.join('\n')
+  }
+  if (who === 'gemini') saveGeminiLimit(r.out)
+  say('boss', 'usage', getUsage())
+  return { ok: r.ok, out: out.split('\n').slice(-8).join('\n') }
 })
 
 // 見つからないときのヒント用：node と PATH を教える
