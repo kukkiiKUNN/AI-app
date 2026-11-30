@@ -1,104 +1,160 @@
-// 同じ曲線でメニューを切り抜き、境界そのものをつかめるようにする
+// ===== 左メニュー =====
+// 左はしから、紙を指でつまんで引っぱり出すメニュー。
+// ・つまんだ所（先っぽ）は指にぴったりついてくる
+// ・紙の本体は少しおくれてついてくる → そのぶん、ふちが大きくふくらむ
+// ・はなすと、ばねで「ぷるん」と落ち着く
 const menu = document.getElementById('sideMenu')
 const panel = document.getElementById('sidePanel')
-const mask = document.getElementById('sideMaskPath')
-const line = document.getElementById('sideEdge')
-const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-let edge = 0
-let tip = 0
-let point = 0.5
-let opened = false
+const sheet = document.getElementById('sideSheet')
+const grab = document.getElementById('sideGrab')
+const dim = document.getElementById('sideDim')
+const button = document.getElementById('sideBtn')
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+
+let W = 0, H = 0
+let body = 0, vBody = 0     // 紙の本体のはば と 速さ
+let tip = 0, vTip = 0       // ふくらみの先っぽの位置 と 速さ
+let goal = 0                // 落ち着く先のはば（0 か 開いたはば）
+let y = 0                   // ふくらむ高さ
 let drag = null
-let frame
+let hover = null            // 閉じているとき、左はしにマウスがあると少しめくれる
+let last = performance.now()
 
-function width() {
-  return Math.min(410, menu.clientWidth * 0.38)
+const openWidth = () => Math.min(340, W * 0.4)
+
+function size() {
+  W = menu.clientWidth
+  H = menu.clientHeight
+  sheet.setAttribute('viewBox', `0 0 ${W} ${H}`)
+  if (goal > 0) goal = openWidth()
+  if (!y) y = H / 2
 }
 
-function draw(base, pull) {
-  edge = base
-  tip = pull
-  const h = menu.clientHeight
-  const y = point * h
-  const path = `M${edge} 0 C${edge} ${y * 0.2} ${tip} ${y * 0.62} ${tip} ${y} C${tip} ${y + (h - y) * 0.38} ${edge} ${h - (h - y) * 0.2} ${edge} ${h}`
-  mask.setAttribute('d', path + ` H0 V0 Z`)
-  line.setAttribute('d', path)
+// ふちの形を作る。b = 本体のはば、t = 先っぽ
+function shape(b, t) {
+  const pull = Math.abs(t - b)
+  const s = Math.min(H * 0.9, 110 + pull * 1.7)   // 大きく引っぱるほど、すそが広がる
+  const top = Math.min(0, y - s)
+  const bot = Math.max(H, y + s)
+  return `M0 ${top} L${b} ${top} L${b} ${y - s}` +
+    ` C${b} ${y - s * 0.42} ${t} ${y - s * 0.5} ${t} ${y}` +
+    ` C${t} ${y + s * 0.5} ${b} ${y + s * 0.42} ${b} ${y + s}` +
+    ` L${b} ${bot} L0 ${bot} Z`
 }
 
-function settle(open) {
-  cancelAnimationFrame(frame)
-  opened = open
-  panel.inert = !open
-  line.setAttribute('aria-expanded', String(open))
-  line.setAttribute('aria-label', open ? '左メニューを閉じる' : '左メニューを開く')
-  const nextEdge = open ? width() * 0.82 : 0
-  const nextTip = open ? width() : 0
-  if (reduced.matches) return draw(nextEdge, nextTip)
-  const fromEdge = edge
-  const fromTip = tip
-  const start = performance.now()
-  const animate = (now) => {
-    const t = Math.min(1, (now - start) / 480)
-    const ease = 1 - (1 - t) ** 3
-    const spring = Math.sin(t * Math.PI * 2) * (1 - t) ** 2
-    draw(Math.max(0, fromEdge + (nextEdge - fromEdge) * ease),
-      Math.max(0, fromTip + (nextTip - fromTip) * ease + (open ? 29 : -24) * spring))
-    if (t < 1) frame = requestAnimationFrame(animate)
+function draw() {
+  const b = Math.max(0, body)
+  const t = Math.max(0, tip)
+  const d = shape(b.toFixed(1), t.toFixed(1))
+  sheet.querySelector('path').setAttribute('d', d)
+  panel.style.clipPath = `path('${d}')`
+  const p = Math.max(0, Math.min(1, b / openWidth()))
+  dim.style.opacity = p
+  dim.style.pointerEvents = goal > 0 ? 'auto' : 'none'
+  panel.style.setProperty('--p', Math.max(0, Math.min(1, (p - 0.35) / 0.5)))
+}
+
+// ばねで動かす
+function tick(now) {
+  const dt = Math.min(0.032, (now - last) / 1000)
+  last = now
+  if (calm.matches) {
+    body = tip = drag ? drag.finger : goal
+  } else if (drag) {
+    // 先っぽは指にぴったり。本体はゆっくり追いかける
+    tip = drag.finger
+    const want = Math.max(0, Math.min(openWidth() * 1.08, drag.finger - 30))
+    vBody += ((want - body) * 55 - vBody * 11) * dt
+    body += vBody * dt
+  } else {
+    const rest = goal + (hover !== null && goal === 0 ? 12 : 0)
+    vBody += ((goal - body) * 180 - vBody * 17) * dt
+    body += vBody * dt
+    vTip += ((rest - tip) * 240 - vTip * 9) * dt    // 先っぽは少しはねる
+    tip += vTip * dt
   }
-  frame = requestAnimationFrame(animate)
+  draw()
+  requestAnimationFrame(tick)
 }
 
-line.addEventListener('pointerdown', (event) => {
-  if (drag || event.button !== 0) return
+function setOpen(open, at) {
+  goal = open ? openWidth() : 0
+  if (at !== undefined) y = at
+  if (!calm.matches) vTip += open ? 520 : -420     // ボタンで開け閉めしても、ぷるんとさせる
+  menu.classList.toggle('open', open)
+  panel.inert = !open
+  button?.setAttribute('aria-expanded', String(open))
+  button?.setAttribute('aria-label', open ? '左メニューを閉じる' : '左メニューを開く')
+}
+
+// ===== 指（マウス）で引っぱる =====
+function startDrag(event) {
+  if (event.button !== 0 || drag) return
+  if (event.target.closest('#sidePanel button, #sidePanel a, #sidePanel input')) return
   event.preventDefault()
-  cancelAnimationFrame(frame)
-  const ratio = event.clientY / menu.clientHeight
-  drag = { id: event.pointerId, x: event.clientX, edge, tip, point, at: Math.min(0.995, Math.max(0.005, ratio)), dx: 0 }
-  line.setPointerCapture(event.pointerId)
-})
+  drag = { id: event.pointerId, from: event.clientX, offset: tip - event.clientX, finger: tip, vx: 0,
+    x: event.clientX, at: event.timeStamp, moved: false }
+  y = event.clientY - menu.getBoundingClientRect().top
+  event.currentTarget.setPointerCapture(event.pointerId)
+}
+grab.addEventListener('pointerdown', startDrag)
+panel.addEventListener('pointerdown', startDrag)
 
 window.addEventListener('pointermove', (event) => {
   if (drag?.id !== event.pointerId) return
-  const dx = event.clientX - drag.x
-  drag.dx = dx
-  if (Math.abs(dx) < 3 && !drag.moved) return
-  drag.moved = true
-  panel.inert = false
-  const max = width()
-  const nextTip = Math.max(0, Math.min(max * 1.18, drag.tip + dx))
-  const nextEdge = Math.max(0, Math.min(max, drag.edge + dx * (opened ? 0.44 : 0.58)))
-  point = drag.at
-  draw(reduced.matches ? nextTip : nextEdge, nextTip)
+  if (Math.abs(event.clientX - drag.from) > 4) drag.moved = true
+  const dt = Math.max(1, event.timeStamp - drag.at)
+  drag.vx = drag.vx * 0.6 + ((event.clientX - drag.x) / dt) * 1000 * 0.4
+  drag.x = event.clientX
+  drag.at = event.timeStamp
+  // 引っぱりすぎると、ゴムみたいに重くなる
+  let want = event.clientX + drag.offset
+  const max = openWidth() + 180
+  if (want > max) want = max + (want - max) * 0.3
+  drag.finger = Math.max(0, want)
+  const top = menu.getBoundingClientRect().top
+  y += (event.clientY - top - y) * 0.4
 })
 
-window.addEventListener('pointerup', (event) => {
+function endDrag(event) {
   if (drag?.id !== event.pointerId) return
-  const open = drag.moved && Math.abs(drag.dx) >= 32 ? drag.dx > 0 : opened
+  const { moved, vx } = drag
   drag = null
-  settle(open)
-})
-
-function cancelDrag() {
-  if (!drag) return
-  point = drag.point
-  drag = null
-  settle(opened)
+  if (!moved) {
+    if (goal === 0) setOpen(true)          // 左はしを軽くさわったら開く
+    return
+  }
+  vTip = calm.matches ? 0 : vx * 0.5
+  const open = vx > 350 || (vx > -350 && body > openWidth() * 0.4)
+  setOpen(open)
 }
+window.addEventListener('pointerup', endDrag)
+window.addEventListener('pointercancel', endDrag)
 
-window.addEventListener('pointercancel', cancelDrag)
-window.addEventListener('blur', cancelDrag)
-line.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter' && event.key !== ' ') return
-  event.preventDefault()
-  settle(!opened)
+// 閉じているとき、左はしにマウスを乗せると少しめくれる（引っぱれる合図）
+grab.addEventListener('pointerenter', (event) => {
+  if (drag || goal > 0) return
+  hover = true
+  y = event.clientY - menu.getBoundingClientRect().top
 })
+grab.addEventListener('pointermove', (event) => {
+  if (drag || goal > 0) return
+  y += (event.clientY - menu.getBoundingClientRect().top - y) * 0.3
+})
+grab.addEventListener('pointerleave', () => { hover = null })
+
+// ===== ボタン・キー =====
+dim.addEventListener('pointerdown', () => setOpen(false))
+button?.addEventListener('click', () => setOpen(goal === 0, 40))
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && (drag || opened)) {
-    drag = null
-    settle(false)
+  if (event.key === 'Escape' && goal > 0) {
+    setOpen(false)
+    button?.focus()
   }
 })
-new ResizeObserver(() => {
-  if (!drag) settle(opened)
-}).observe(menu)
-draw(0, 0)
+
+new ResizeObserver(size).observe(menu)
+size()
+requestAnimationFrame(tick)
+
+export { setOpen as setSideMenu }

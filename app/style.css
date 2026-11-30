@@ -773,15 +773,25 @@ footer textarea::placeholder { color: #8a94ab; }
   background: var(--paper); font: 700 12px var(--round); color: var(--ink);
 }
 .project-team img { width: 21px; height: 21px; border-radius: 5px; }
-#sideMenu { position: fixed; z-index: 8; inset: 0; pointer-events: none; }
-#sidePanel {
-  position: absolute; inset: 0; clip-path: url(#sideMask); pointer-events: auto;
-  background: var(--paper); color: var(--ink); padding: 86px 36px 24px;
+/* =========================================================
+   左メニュー：左はしから紙を引っぱり出す（動きは side-menu.js）
+   ========================================================= */
+#sideMenu { position: fixed; z-index: 8; top: 56px; left: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: none; }
+.side-dim { position: absolute; inset: 0; background: rgba(5, 9, 20, .45); opacity: 0; }
+.side-sheet { position: absolute; inset: 0; width: 100%; height: 100%; }
+.side-sheet path { fill: var(--paper); filter: drop-shadow(6px 0 18px rgba(3, 7, 18, .45)); }
+.side-panel {
+  position: absolute; inset: 0; pointer-events: none;
+  color: var(--ink); padding: 28px 28px 24px;
+  opacity: var(--p, 0);
 }
-#sidePanel h2 { font: 700 24px var(--round); }
-#sideShape { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#sideEdge {
-  fill: none; stroke: transparent; stroke-width: 28px; pointer-events: stroke;
-  cursor: ew-resize; touch-action: none;
-}
-#sideEdge:focus-visible { outline: none; stroke: var(--night-sub); stroke-width: 3px; }
+#sideMenu.open .side-panel { pointer-events: auto; }
+.side-panel h2 { font: 700 22px var(--round); transform: translateX(calc((1 - var(--p, 0)) * -16px)); }
+.side-empty { margin-top: 8px; color: var(--ink-sub); }
+.side-grab { position: absolute; left: 0; top: 0; bottom: 0; width: 14px; pointer-events: auto; cursor: e-resize; touch-action: none; }
+#sideMenu.open .side-grab { pointer-events: none; }
+.side-btn { display: grid; place-content: center; gap: 4px; width: 36px; height: 36px; padding: 0; }
+.side-btn i { display: block; width: 16px; height: 2px; border-radius: 2px; background: var(--night-text); transition: transform .3s, opacity .2s; }
+.side-btn[aria-expanded="true"] i:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+.side-btn[aria-expanded="true"] i:nth-child(2) { opacity: 0; }
+.side-btn[aria-expanded="true"] i:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }

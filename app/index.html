@@ -16,6 +16,7 @@
 </head>
 <body>
   <header>
+    <button id="sideBtn" class="ghost icon-btn side-btn" aria-label="左メニューを開く" aria-expanded="false" aria-controls="sidePanel"><i></i><i></i><i></i></button>
     <div class="logo">AI Team<span>開発オフィス</span><b id="betaMark" class="beta-mark hidden" title="まだ完成前のベータ版だよ">BETA</b></div>
     <button id="projectMenuBtn" class="ghost hidden">← プロジェクト一覧</button>
     <div id="folderPath" class="path hidden"></div>
@@ -277,13 +278,15 @@
     </footer>
   </section>
 
+  <!-- 左メニュー（左はしから引っぱり出す紙） -->
   <aside id="sideMenu" aria-label="左メニュー">
-    <div id="sidePanel" inert><h2>メニュー</h2></div>
-    <svg id="sideShape">
-      <defs><clipPath id="sideMask"><path id="sideMaskPath"></path></clipPath></defs>
-      <path id="sideEdge" role="button" tabindex="0" aria-controls="sidePanel"
-        aria-expanded="false" aria-label="左メニューを開く"></path>
-    </svg>
+    <div id="sideDim" class="side-dim"></div>
+    <svg id="sideSheet" class="side-sheet" aria-hidden="true"><path></path></svg>
+    <div id="sidePanel" class="side-panel" inert>
+      <h2>メニュー</h2>
+      <p class="side-empty">ここに載せるものは準備中だよ</p>
+    </div>
+    <div id="sideGrab" class="side-grab" title="右に引っぱるとメニュー"></div>
   </aside>
   <script type="module" src="side-menu.js"></script>
   <script type="module" src="app.js"></script>
