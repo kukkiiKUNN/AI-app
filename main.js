@@ -1493,33 +1493,66 @@ function command(cmd, args, folder) {
 ipcMain.handle('version', () => myVersion)
 
 // GitHub の main ブランチの package.json を見て、新しいバージョンがあるか調べる
-ipcMain.handle('check-update', async () => {
-  if (!settings.github || !settings.github.includes('/')) {
-    return { error: '⚙️ 設定でGitHubのリポジトリを入れてね' }
+// CHANGELOG.md を、バージョンごとに分ける
+// 「## 2026-11-30 v0.14.2-beta（Claude）」の下の行が、そのバージョンの内容
+function readChangelog(text) {
+  const list = []
+  for (const line of String(text || '').split('\n')) {
+    const head = line.match(/^##\s+(\d{4}-\d{2}-\d{2})\s+v([0-9][^\s（(]*)\s*[（(]?([^）)]*)/)
+    if (head) list.push({ date: head[1], version: head[2], who: head[3].trim(), body: '' })
+    else if (list.length && !line.startsWith('# ')) list.at(-1).body += line + '\n'
   }
+  for (const item of list) item.body = item.body.trim()
+  return list
+}
+
+// 見せる分だけ：新しいバージョン全部 ＋ 今のバージョン ＋ その前を少し
+// （最新より新しい番号は、昔の 1.x の記録なので出さない）
+function pickChangelog(text, latest = myVersion) {
+  const all = readChangelog(text)
+  const fresh = all.filter((item) => isNewer(item.version, myVersion) && !isNewer(item.version, latest))
+    .map((item) => ({ ...item, fresh: true }))
+  const old = all.filter((item) => !isNewer(item.version, myVersion)).slice(0, 3)
+    .map((item) => ({ ...item, mine: item.version === myVersion }))
+  return [...fresh.slice(0, 20), ...old]
+}
+
+function localChangelog() {
+  try { return pickChangelog(fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8')) } catch { return [] }
+}
+
+ipcMain.handle('check-update', async () => {
+  const time = Date.now()
+  if (!settings.github || !settings.github.includes('/')) {
+    return { now: myVersion, time, log: localChangelog(), error: '設定でGitHubのリポジトリを入れてね' }
+  }
+  const url = `https://github.com/${settings.github}/blob/main/CHANGELOG.md`
   try {
     const head = { 'User-Agent': 'ai-team' }
-    const res = await fetch(`https://raw.githubusercontent.com/${settings.github}/main/package.json?t=${Date.now()}`, { headers: head })
-    if (res.status === 404) return { error: 'GitHubにまだアプリが上がってないみたい' }
-    if (!res.ok) return { error: `確認できなかったよ（${res.status}）` }
+    const raw = `https://raw.githubusercontent.com/${settings.github}/main/`
+    const res = await fetch(`${raw}package.json?t=${time}`, { headers: head })
+    if (res.status === 404) return { now: myVersion, time, url, log: localChangelog(), error: 'GitHubにまだアプリが上がってないみたい' }
+    if (!res.ok) return { now: myVersion, time, url, log: localChangelog(), error: `確認できなかったよ（${res.status}）` }
     const latest = (await res.json()).version
 
-    // 最新のコミットの説明を「更新内容」として見せる
+    // 更新内容は GitHub の CHANGELOG.md から。とれなければ、最新のコミットの説明
+    let log = []
     let notes = ''
     try {
-      const c = await fetch(`https://api.github.com/repos/${settings.github}/commits/main`, { headers: head })
-      if (c.ok) notes = (await c.json()).commit.message
+      const c = await fetch(`${raw}CHANGELOG.md?t=${time}`, { headers: head })
+      if (c.ok) log = pickChangelog(await c.text(), latest)
     } catch {}
-
-    return {
-      now: myVersion,
-      latest,
-      notes: notes || '（説明なし）',
-      url: `https://github.com/${settings.github}/commits/main`,
-      hasNew: isNewer(latest, myVersion),
+    if (!log.some((item) => item.fresh) && isNewer(latest, myVersion)) {
+      try {
+        const c = await fetch(`https://api.github.com/repos/${settings.github}/commits/main`, { headers: head })
+        if (c.ok) notes = (await c.json()).commit.message
+      } catch {}
     }
+    if (!log.length) log = localChangelog()
+
+    return { now: myVersion, latest, time, url, log, notes, hasNew: isNewer(latest, myVersion) }
   } catch {
-    return { error: 'ネットにつながらないみたい' }
+    return { now: myVersion, time, url, log: localChangelog(), error: 'ネットにつながらないみたい' }
   }
 })
 

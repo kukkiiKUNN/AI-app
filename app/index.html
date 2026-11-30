@@ -199,16 +199,26 @@
   </div>
 
   <!-- アップデートの小窓 -->
-  <div id="upBox" class="modal hidden">
-    <div class="modal-card">
-      <h2 id="upTitle">アップデート</h2>
-      <div id="upVersions" class="versions"></div>
-      <pre id="upNotes" class="notes"></pre>
-      <div id="upMsg" class="up-msg"></div>
+  <div id="upBox" class="modal hidden" role="dialog" aria-labelledby="upTitle">
+    <div class="modal-card up-card">
+      <div class="up-top">
+        <div class="up-ver">
+          <span class="up-label">このアプリ</span>
+          <div class="up-nums"><b id="upNow">v-</b><span id="upArrow" class="hidden" aria-hidden="true"></span><b id="upLatest" class="hidden"></b></div>
+        </div>
+        <div id="upState" class="up-state" data-state="checking" role="status"><i aria-hidden="true"></i><span id="upStateText">確認中…</span></div>
+      </div>
+      <div class="up-check">
+        <span id="upTime">まだ確認してないよ</span>
+        <button id="upCheck" class="ghost small"><i aria-hidden="true"></i>もう一度確認</button>
+      </div>
+      <h2 id="upTitle">アップデート内容</h2>
+      <div id="upLog" class="up-log"></div>
+      <div id="upProgress" class="up-progress hidden" role="status"><i aria-hidden="true"></i><span id="upMsg"></span></div>
       <div class="modal-btns">
         <button id="upLink" class="ghost">GitHubで見る</button>
         <button id="upClose" class="ghost">閉じる</button>
-        <button id="upGo" class="main">更新する</button>
+        <button id="upGo" class="main hidden">更新する</button>
       </div>
     </div>
   </div>

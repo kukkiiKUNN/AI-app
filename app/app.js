@@ -588,63 +588,136 @@ $('request').addEventListener('keydown', (event) => {
 })
 
 // ===== アップデート =====
-let update = null   // 最後に確認した結果
+let update = null     // 最後に確認した結果
+let checking = false  // 今、確認中か
+let myVersion = ''
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const verText = (v) => 'v' + String(v).replace('-beta', '') + (String(v).includes('-beta') ? ' β' : '')
 
 async function checkUpdate(openBox) {
-  update = await window.api.checkUpdate()
+  if (openBox) showUpdate()
+  if (checking) return
+  checking = true
+  renderUpdate()
+  try {
+    // すぐ終わっても「確認中」が一瞬は見えるように
+    ;[update] = await Promise.all([window.api.checkUpdate(), wait(openBox ? 600 : 0)])
+  } catch {
+    update = { error: '確認できなかったよ', time: Date.now() }
+  }
+  checking = false
   if (update.hasNew) {
-    $('verBtn').textContent = `🎉 v${update.latest} が出たよ`
+    $('verBtn').textContent = `🎉 v${update.latest.replace('-beta', '')} が出たよ`
     $('verBtn').classList.add('new')
   }
-  if (openBox) showUpdate()
+  renderUpdate()
 }
 
 function showUpdate() {
-  const u = update
   $('upBox').classList.remove('hidden')
-  $('upMsg').textContent = ''
-  $('upGo').textContent = '更新する'
-  $('upGo').disabled = false
-  $('upLink').classList.toggle('hidden', !u || !u.url)
+  if (!$('upGo').dataset.restart) $('upProgress').classList.add('hidden')
+  renderUpdate()
+  $('upClose').focus()
+}
 
-  if (!u || u.error) {
-    $('upTitle').textContent = 'アップデート'
-    $('upVersions').textContent = u ? u.error : '確認中…'
-    $('upNotes').textContent = ''
-    $('upGo').classList.add('hidden')
+// 上の大きなバージョンと状態
+function renderUpdate() {
+  const u = update
+  $('upNow').textContent = verText(u?.now || myVersion)
+  const fresh = Boolean(u?.hasNew)
+  $('upArrow').classList.toggle('hidden', !fresh)
+  $('upLatest').classList.toggle('hidden', !fresh)
+  if (fresh) $('upLatest').textContent = verText(u.latest)
+  $('upNow').classList.toggle('old', fresh)
+
+  const state = checking ? 'checking' : !u ? 'checking' : u.error ? 'error' : fresh ? 'new' : 'latest'
+  $('upState').dataset.state = state
+  $('upStateText').textContent = {
+    checking: '確認中…',
+    error: u?.error || '確認できなかったよ',
+    new: '新しいバージョンがあるよ',
+    latest: '最新版だよ',
+  }[state]
+  $('upCheck').disabled = checking
+  $('upCheck').classList.toggle('spinning', checking)
+  $('upTime').textContent = u?.time
+    ? new Date(u.time).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + ' に確認したよ'
+    : 'まだ確認してないよ'
+  $('upLink').classList.toggle('hidden', !u?.url)
+  if (!$('upGo').dataset.restart) $('upGo').classList.toggle('hidden', !fresh || checking)
+  $('upTitle').textContent = fresh ? 'この更新で変わること' : 'アップデート内容'
+  renderLog(u)
+}
+
+// CHANGELOG の「- 」や **太字** や `コード` を、見やすくする（中身は文字としてあつかう）
+function lite(text) {
+  const esc = (t) => t.replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
+  return text.split('\n').filter((line) => line.trim()).map((line) => {
+    const m = line.match(/^(\s*)[-*]\s+(.*)$/)
+    const body = esc(m ? m[2] : line.trim())
+      .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+    if (!m) return `<p>${body}</p>`
+    const level = Math.min(3, Math.floor(m[1].length / 2))
+    return `<li class="lv${level}">${body}</li>`
+  }).join('')
+}
+
+function renderLog(u) {
+  const box = $('upLog')
+  const log = u?.log || []
+  if (!log.length && !u?.notes) {
+    box.innerHTML = `<p class="up-empty">${checking ? '更新内容を読みこみ中…' : '更新内容は見つからなかったよ'}</p>`
     return
   }
-  $('upTitle').textContent = u.hasNew ? '新しいバージョンがあるよ' : '最新版を使ってるよ ✅'
-  $('upVersions').innerHTML = u.hasNew
-    ? `今 v${u.now} <span>→</span> <b>v${u.latest}</b>`
-    : `v${u.now}`
-  $('upNotes').textContent = u.hasNew ? u.notes : ''
-  $('upGo').classList.toggle('hidden', !u.hasNew)
+  const who = (w) => (/claude/i.test(w) ? 'claude' : /gpt|codex/i.test(w) ? 'codex' : 'other')
+  const extra = u?.notes ? `<article class="up-item fresh"><div class="up-head"><b>${verText(u.latest)}</b><span class="up-tag">これから入る</span></div><ul>${lite(u.notes)}</ul></article>` : ''
+  box.innerHTML = extra + log.map((item) => `
+    <article class="up-item${item.fresh ? ' fresh' : ''}${item.mine ? ' mine' : ''}">
+      <div class="up-head">
+        <b>${verText(item.version).replace(/[<>&]/g, '')}</b>
+        ${item.fresh ? '<span class="up-tag">これから入る</span>' : item.mine ? '<span class="up-tag now">今のバージョン</span>' : ''}
+        <span class="up-date">${item.date.replace(/[<>&]/g, '')}</span>
+        ${item.who ? `<span class="up-who ${who(item.who)}">${item.who.replace(/[<>&]/g, '')}</span>` : ''}
+      </div>
+      <ul>${lite(item.body)}</ul>
+    </article>`).join('')
 }
 
-$('verBtn').onclick = () => {
-  showUpdate()
-  checkUpdate(true)   // 押すたびに確認しなおす
-}
+$('verBtn').onclick = () => checkUpdate(true)   // 押すたびに確認しなおす
+$('upCheck').onclick = () => checkUpdate(false)
 $('upClose').onclick = () => $('upBox').classList.add('hidden')
 $('upLink').onclick = () => update && update.url && window.api.openUrl(update.url)
 
 $('upGo').onclick = async () => {
   // 更新後の「再起動」ボタン
   if ($('upGo').dataset.restart) return window.api.restart()
-  if (active) return ($('upMsg').textContent = 'AIの作業が終わってから更新してね')
-
+  const progress = $('upProgress')
+  progress.classList.remove('hidden')
+  if (active) {
+    progress.dataset.state = 'error'
+    $('upMsg').textContent = 'AIの作業が終わってから更新してね'
+    return
+  }
+  progress.dataset.state = 'busy'
+  $('upMsg').textContent = '更新をはじめるよ…'
   $('upGo').disabled = true
   $('upClose').disabled = true
+  $('upCheck').disabled = true
   const r = await window.api.doUpdate()
   $('upClose').disabled = false
   $('upGo').disabled = false
+  $('upCheck').disabled = false
   if (r.ok) {
-    $('upMsg').textContent = r.warn ? '⚠️ ' + r.warn : '✅ 更新できた！再起動すると新しいバージョンになるよ'
-    $('upGo').textContent = '再起動'
+    progress.dataset.state = r.warn ? 'error' : 'done'
+    $('upMsg').textContent = r.warn ? r.warn : '更新できたよ。再起動すると新しいバージョンになるよ'
+    $('upGo').textContent = '再起動する'
     $('upGo').dataset.restart = '1'
+    $('upGo').classList.remove('hidden')
   } else {
-    $('upMsg').textContent = '❌ 更新できなかった: ' + r.error
+    progress.dataset.state = 'error'
+    $('upMsg').textContent = '更新できなかったよ: ' + r.error
   }
 }
 
@@ -652,7 +725,8 @@ $('upGo').onclick = async () => {
 // バージョン表示。ベータ版のあいだは「BETA」の印をつける
 window.api.version().then((v) => {
   const beta = v.includes('-beta')
-  $('verBtn').textContent = 'v' + v.replace('-beta', '') + (beta ? ' β' : '')
+  myVersion = v
+  $('verBtn').textContent = verText(v)
   $('betaMark').classList.toggle('hidden', !beta)
 })
 checkUpdate(false)
