@@ -19,6 +19,7 @@
     <div class="logo">AI Team<span>開発オフィス</span></div>
     <button id="projectMenuBtn" class="ghost hidden">← プロジェクト一覧</button>
     <div id="folderPath" class="path hidden"></div>
+    <button id="teamBtn" class="ghost hidden">👥 編成・モデル</button>
     <button id="verBtn" class="ver">v-</button>
     <button id="setBtn" class="ghost icon-btn" title="設定">⚙️</button>
   </header>
@@ -54,7 +55,8 @@
               <option value="plan">計画だけ（編集しない）</option>
             </select>
           </label>
-          <label>モデル <input data-key="claudeModel" placeholder="空欄でいつもの（例: opus, sonnet）"></label>
+          <label>モデル（標準） <select data-key="claudeModel" data-models="claude"></select></label>
+          <label>使用量（考える深さ） <select data-key="claudeEffort" data-efforts="claude"></select></label>
 
           <h3><span class="dot" style="--c:#10a37f"></span>Codex</h3>
           <label>ファイル操作（個別指示）
@@ -63,7 +65,8 @@
               <option value="workspace-write">フォルダ内なら書いてOK</option>
             </select>
           </label>
-          <label>モデル <input data-key="codexModel" placeholder="空欄でいつもの"></label>
+          <label>モデル（標準） <select data-key="codexModel" data-models="codex"></select></label>
+          <label>使用量（考える深さ） <select data-key="codexEffort" data-efforts="codex"></select></label>
 
           <h3><span class="dot" style="--c:#5b8cff"></span>Gemini</h3>
           <label>ファイル操作（個別指示）
@@ -73,7 +76,8 @@
               <option value="default">ふつう</option>
             </select>
           </label>
-          <label>モデル <input data-key="geminiModel" placeholder="空欄でいつもの"></label>
+          <label>モデル（標準） <select data-key="geminiModel" data-models="gemini"></select></label>
+          <p class="hint">Gemini は使用量の設定がないよ（モデルで決まる）。モデルの一覧はアプリを開いたときに各AIから取ってくるよ。<button type="button" id="reloadModels" class="ghost small">🔄 一覧を取り直す</button></p>
 
           <h3>全体</h3>
           <label>1人あたりの制限時間（分） <input data-key="timeLimit" type="number" min="1" max="120"></label>
@@ -107,6 +111,38 @@
       <div class="modal-btns">
         <button id="setClose" class="ghost">閉じる</button>
         <button id="setSave" class="main hidden">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- プロジェクトの追加・編成の小窓 -->
+  <div id="projBox" class="modal hidden">
+    <div class="modal-card wide">
+      <h2 id="projTitle">プロジェクトを追加</h2>
+
+      <div id="projWhere" class="proj-where">
+        <div class="where-tabs" role="radiogroup" aria-label="プロジェクトの場所">
+          <button type="button" class="where-tab on" data-where="new">✨ 新しく作る</button>
+          <button type="button" class="where-tab" data-where="old">📁 既存のフォルダを選ぶ</button>
+        </div>
+        <div id="whereNew" class="where-page">
+          <label>プロジェクトの名前 <input id="projName" placeholder="例: my-game" maxlength="60"></label>
+          <p class="hint">アプリ専用のフォルダ <code id="projHome">~/AI Team Projects</code> の中に作るよ。アップデートしても消えないよ。</p>
+        </div>
+        <div id="whereOld" class="where-page hidden">
+          <button type="button" id="projPick" class="ghost">フォルダを選ぶ…</button>
+          <p id="projPicked" class="hint">まだ選ばれてないよ</p>
+        </div>
+      </div>
+
+      <h3>社員の編成とモデル</h3>
+      <p class="hint">「標準」は ⚙️ 設定 の値を使うよ。ここで変えると、このプロジェクトだけに使われるよ。<br>人数を増やすと、3Dオフィスに社員が増えるよ（中で動くAIは1人ずつで、作業の内容に合わせて担当の社員が動くよ）。</p>
+      <div id="teamRows" class="team-rows"></div>
+
+      <p id="projMsg" class="up-msg" role="status"></p>
+      <div class="modal-btns">
+        <button id="projCancel" class="ghost">キャンセル</button>
+        <button id="projSave" class="main">作成</button>
       </div>
     </div>
   </div>

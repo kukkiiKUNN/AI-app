@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('api', {
   pickFolder: ask('pick-folder'),
   getProjects: ask('get-projects'),
   saveProjects: ask('save-projects'),
+  createProject: ask('create-project'),
+  projectsHome: ask('projects-home'),
   start: ask('start'),
   stop: ask('stop'),
 
@@ -20,6 +22,9 @@ contextBridge.exposeInMainWorld('api', {
   openTerminal: ask('open-terminal'),
   whereNode: ask('where-node'),
   getUsage: ask('get-usage'),
+  getModelOptions: ask('get-model-options'),
+  getProjectSettings: ask('get-project-settings'),
+  saveProjectSettings: ask('save-project-settings'),
 
   // アップデート
   version: ask('version'),

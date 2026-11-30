@@ -29,6 +29,8 @@ let office = null
 let officeTried = false
 let characterStyle = 'mini'
 let roles = DEFAULT_ROLES
+let modelOptions = null   // 各AIから取ってきたモデルの選択肢
+let defaults = {}         // ⚙️ 設定の標準値
 
 function readRoles(settings) {
   const selected = Object.fromEntries(Object.entries(ROLE_KEYS).map(([role, key]) => [role, settings[key]]))
@@ -118,6 +120,11 @@ function addProject(folder) {
     renderSummary(project)
   }
   project.entry = entry
+  project.team = { claude: 1, codex: 1, gemini: 1 }
+  window.api.getProjectSettings(folder).then((s) => {
+    project.team = s.team
+    if (project === current) office?.setTeam(s.team)
+  }).catch(() => {})
   projects.set(folder, project)
   $('projectList').append(entry)
   renderSummary(project)
@@ -162,6 +169,8 @@ function openProject(project) {
     }
   }
   renderAppearance()
+  office?.setTeam(project.team)
+  $('teamBtn').classList.remove('hidden')
   for (const who of AGENTS) {
     const feed = cards[who].feed
     feed.replaceChildren()
@@ -180,33 +189,11 @@ $('projectMenuBtn').onclick = () => {
   $('projectMenu').classList.remove('hidden')
   $('projectMenuBtn').classList.add('hidden')
   $('folderPath').classList.add('hidden')
+  $('teamBtn').classList.add('hidden')
   previous?.entry.querySelector('.project-open').focus()
 }
 
-$('folderBtn').onclick = async () => {
-  const button = $('folderBtn')
-  button.disabled = true
-  $('menuMessage').textContent = ''
-  let open
-  try {
-    const folder = await window.api.pickFolder()
-    if (!folder) return
-    if (projects.has(folder)) {
-      open = projects.get(folder).entry.querySelector('.project-open')
-      $('menuMessage').textContent = 'このフォルダは登録済みだよ。'
-      return
-    }
-    const saved = await window.api.saveProjects([...projects.keys(), folder])
-    if (!saved) throw new Error('保存できませんでした')
-    open = addProject(folder).entry.querySelector('.project-open')
-  } catch {
-    $('menuMessage').textContent = 'プロジェクトを追加できなかったよ。もう一度試してね。'
-  } finally {
-    button.disabled = false
-    if (open) open.focus()
-    else button.focus()
-  }
-}
+$('folderBtn').onclick = () => openProjBox('new')
 
 async function loadProjects() {
   const button = $('folderBtn')
@@ -377,6 +364,8 @@ window.api.onMessage(({ who, type, data }) => {
   if (type === 'doing') {
     person.doing = data
     addMsg(project, who, 'log', '→ ' + data)
+    // 作業の内容に合わせて、サブ社員を動かす（見た目だけ）
+    if (project === current) office?.helperWork(who, data)
   }
   if (type === 'verdict') person.verdict = data
   if (type === 'fail') {
@@ -662,6 +651,8 @@ async function loadSettings() {
   document.querySelectorAll('[data-key]').forEach((el) => {
     if (s[el.dataset.key] !== undefined) el.value = s[el.dataset.key]
   })
+  defaults = s
+  fillSettingsModels()
   const selected = readRoles(s)
   roleSelects.forEach((select, index) => {
     select.value = Object.values(selected)[index]
@@ -780,3 +771,198 @@ async function refreshUsage() {
 }
 refreshUsage()
 setInterval(refreshUsage, 60 * 1000)   // 1分ごとに更新（残り時間のため）
+
+
+// ===== モデルと使用量 =====
+const EFFORT_NAMES = {
+  minimal: 'とても少ない', low: '少ない（速い）', medium: 'ふつう',
+  high: '多い（かしこい）', xhigh: 'とても多い', max: '最大',
+}
+
+function modelName(who, id) {
+  if (!id) return 'いつもの'
+  return modelOptions?.[who]?.models.find((m) => m.id === id)?.name || id
+}
+
+function effortName(id) {
+  return id ? EFFORT_NAMES[id] || id : 'いつもの'
+}
+
+// そのモデルで選べる使用量
+function effortsFor(who, model) {
+  const o = modelOptions?.[who]
+  if (!o) return []
+  const m = o.models.find((x) => x.id === model)
+  return m?.efforts?.length ? m.efforts : o.efforts
+}
+
+// セレクトに選択肢を入れる。今の値が一覧になくても消さない
+function fillSelect(select, items, value, first) {
+  select.replaceChildren(...first.map(([v, label]) => new Option(label, v)),
+    ...items.map(([v, label]) => new Option(label, v)))
+  if (value && ![...select.options].some((o) => o.value === value)) select.append(new Option(value, value))
+  select.value = value ?? first[0][0]
+}
+
+function fillSettingsModels() {
+  for (const select of document.querySelectorAll('[data-models]')) {
+    const who = select.dataset.models
+    const list = (modelOptions?.[who]?.models || []).map((m) => [m.id, m.name])
+    fillSelect(select, list, defaults[select.dataset.key] || '', [['', 'いつもの（CLIの標準）']])
+    select.onchange = () => fillSettingsEfforts(who)
+  }
+  for (const who of ['claude', 'codex']) fillSettingsEfforts(who)
+}
+
+function fillSettingsEfforts(who) {
+  const select = document.querySelector(`[data-efforts="${who}"]`)
+  if (!select) return
+  const model = document.querySelector(`[data-models="${who}"]`)?.value
+  const now = select.options.length ? select.value : defaults[select.dataset.key] || ''
+  fillSelect(select, effortsFor(who, model).map((e) => [e, effortName(e)]), now, [['', 'いつもの']])
+}
+
+async function loadModelOptions(again = false) {
+  try {
+    modelOptions = await window.api.getModelOptions(again)
+    fillSettingsModels()
+  } catch {}
+}
+loadModelOptions()
+$('reloadModels').onclick = async () => {
+  $('reloadModels').disabled = true
+  $('reloadModels').textContent = '取ってきてる…'
+  await loadModelOptions(true)
+  $('reloadModels').disabled = false
+  $('reloadModels').textContent = '🔄 一覧を取り直す'
+}
+
+// ===== プロジェクトの追加・編成 =====
+let projMode = 'new'     // new = 追加 / edit = 編成を変える
+let projWhere = 'new'    // new = 新しく作る / old = 既存のフォルダ
+let pickedFolder = null
+let editProject = null
+
+function setWhere(where) {
+  projWhere = where
+  document.querySelectorAll('.where-tab').forEach((t) => t.classList.toggle('on', t.dataset.where === where))
+  $('whereNew').classList.toggle('hidden', where !== 'new')
+  $('whereOld').classList.toggle('hidden', where !== 'old')
+}
+document.querySelectorAll('.where-tab').forEach((t) => (t.onclick = () => setWhere(t.dataset.where)))
+
+// AIごとの行（人数・モデル・使用量）を作る
+function makeTeamRows(saved) {
+  const rows = AGENTS.map((who) => {
+    const row = document.createElement('div')
+    row.className = 'team-row'
+    row.dataset.agent = who
+    const color = '#' + PEOPLE[who].color.toString(16).padStart(6, '0')
+    row.innerHTML = `
+      <div class="who"><span class="dot" style="--c:${color}"></span>${PEOPLE[who].name}</div>
+      <label>人数 <select class="count"></select></label>
+      <label>モデル <select class="model"></select></label>
+      ${who === 'gemini' ? '<div class="none">使用量の設定なし</div>' : '<label>使用量 <select class="effort"></select></label>'}`
+    const count = row.querySelector('.count')
+    fillSelect(count, [['2', '2人'], ['3', '3人']], String(saved.team?.[who] || 1), [['1', '1人']])
+
+    const model = row.querySelector('.model')
+    const list = (modelOptions?.[who]?.models || []).map((m) => [m.id, m.name])
+    fillSelect(model, list, saved[who + 'Model'] ?? '__default', [
+      ['__default', `標準（${modelName(who, defaults[who + 'Model'])}）`],
+      ['', 'いつもの（CLIの標準）'],
+    ])
+
+    const effort = row.querySelector('.effort')
+    const fillEffort = () => {
+      if (!effort) return
+      const pick = model.value === '__default' ? defaults[who + 'Model'] : model.value
+      const now = effort.options.length ? effort.value : saved[who + 'Effort'] ?? '__default'
+      fillSelect(effort, effortsFor(who, pick).map((e) => [e, effortName(e)]), now, [
+        ['__default', `標準（${effortName(defaults[who + 'Effort'])}）`],
+        ['', 'いつもの'],
+      ])
+    }
+    fillEffort()
+    model.onchange = fillEffort
+    return row
+  })
+  $('teamRows').replaceChildren(...rows)
+}
+
+function readTeamRows() {
+  const values = { team: {} }
+  for (const row of $('teamRows').children) {
+    const who = row.dataset.agent
+    values.team[who] = Number(row.querySelector('.count').value)
+    values[who + 'Model'] = row.querySelector('.model').value
+    const effort = row.querySelector('.effort')
+    if (effort) values[who + 'Effort'] = effort.value
+  }
+  return values
+}
+
+async function openProjBox(mode, project = null) {
+  projMode = mode
+  editProject = project
+  pickedFolder = null
+  $('projMsg').textContent = ''
+  $('projName').value = ''
+  $('projPicked').textContent = 'まだ選ばれてないよ'
+  $('projWhere').classList.toggle('hidden', mode !== 'new')
+  $('projTitle').textContent = mode === 'new' ? 'プロジェクトを追加' : project.name + ' の編成とモデル'
+  $('projSave').textContent = mode === 'new' ? '作成' : '保存'
+  setWhere('new')
+  try { $('projHome').textContent = (await window.api.projectsHome()).replace(/^\/Users\/[^/]+/, '~') } catch {}
+  try { defaults = await window.api.getSettings() } catch {}
+  const saved = project ? await window.api.getProjectSettings(project.folder) : { team: {} }
+  makeTeamRows(saved)
+  $('projBox').classList.remove('hidden')
+  if (mode === 'new') $('projName').focus()
+}
+
+$('projPick').onclick = async () => {
+  const folder = await window.api.pickFolder()
+  if (!folder) return
+  pickedFolder = folder
+  $('projPicked').textContent = folder
+}
+$('projCancel').onclick = () => $('projBox').classList.add('hidden')
+$('teamBtn').onclick = () => current && openProjBox('edit', current)
+
+$('projSave').onclick = async () => {
+  const button = $('projSave')
+  const values = readTeamRows()
+  button.disabled = true
+  $('projMsg').textContent = ''
+  try {
+    if (projMode === 'edit') {
+      if (!await window.api.saveProjectSettings(editProject.folder, values)) throw new Error('保存できなかったよ')
+      editProject.team = values.team
+      if (editProject === current) office?.setTeam(values.team)
+      $('projBox').classList.add('hidden')
+      return
+    }
+
+    // 追加：新しく作る or 既存のフォルダ
+    let folder = pickedFolder
+    if (projWhere === 'new') {
+      const r = await window.api.createProject($('projName').value)
+      if (!r.ok) throw new Error(r.error)
+      folder = r.folder
+    }
+    if (!folder) throw new Error('フォルダを選んでね')
+    if (projects.has(folder)) throw new Error('このフォルダは登録済みだよ')
+    if (!await window.api.saveProjects([...projects.keys(), folder])) throw new Error('プロジェクトを保存できなかったよ')
+    await window.api.saveProjectSettings(folder, values)
+    const project = addProject(folder)
+    project.team = values.team
+    $('projBox').classList.add('hidden')
+    openProject(project)
+  } catch (error) {
+    $('projMsg').textContent = '❌ ' + error.message
+  } finally {
+    button.disabled = false
+  }
+}
+$('projName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('projSave').click() })

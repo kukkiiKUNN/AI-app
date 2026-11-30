@@ -2,6 +2,23 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v1.5.0（Claude）
+- プロジェクトの追加を「✨ 新しく作る」「📁 既存のフォルダを選ぶ」から選べるように
+  - 新しく作ると `~/AI Team Projects/名前` にフォルダを作って `git init` する（アプリ本体とは別の場所なので、アップデートしても消えない）
+  - main.js の `create-project`
+- データの保存場所を `~/Library/Application Support/ai-team` に固定
+  - 前は `npm start` と AI Team.app で保存場所が違い、開き方を変えるとプロジェクトが消えたように見えた
+  - 昔の `ai-team-launcher` にだけあるファイルは自動で引っ越す
+- モデルと使用量（考える深さ）
+  - ⚙️ 動き方 で標準のモデル・使用量を選べる。選択肢はアプリを開いたときに取得（Claude は別名の一覧、Codex は `codex debug models`、Gemini は `agy models`）
+  - Claude は `--effort`、Codex は `-c model_reasoning_effort="…"` で渡す。Gemini は使用量の設定なし
+  - プロジェクトごとに上書きできる（`project-settings.json`。`__default` は「標準を使う」）。実行中だけ `override` に入れて、`opt(key)` で読む
+- 社員の編成（見た目だけ）
+  - プロジェクトごとに AI ごとの人数（1〜3人）を選べる。増えた分は 3D オフィスの前の列に小さい席で座る（office.js の `setTeam` / `makeHelper`）
+  - 中で動く AI は今までどおり1人ずつ。作業内容に合わせてサブ社員が動く（`helperWork`）：CSS/HTML など → デザイン担当、コマンド/テスト → テスト担当、Claude の助っ人（サブエージェント）→ 順番に割り当て
+  - Claude のサブエージェントの作業は doing に「助っ人: 」が付く（stream-json の `parent_tool_use_id`）
+- 詳細画面の上に「👥 編成・モデル」ボタン
+
 ## 2026-11-30 v1.4.1（Claude）
 - v1.3.0 / v1.4.0（GPT）をレビュー。プロジェクト一覧・個別指示・ロボの見た目・担当切り替えは問題なく動くことを確認
 - 修正：担当を入れ替えたときに、ファイルを書き換える権限が担当についてこなかった

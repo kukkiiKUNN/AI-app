@@ -62,6 +62,9 @@ export class Office {
 
     this.makeRoom()
     for (const who in PEOPLE) this.workers[who] = this.makeWorker(who)
+    this.helpers = []                       // 見た目だけのサブ社員
+    this.team = { claude: 1, codex: 1, gemini: 1 }
+    this.turn = {}                          // 助っ人を順番に割り当てる用
     this.setAppearance(style, roles)
     this.watchSeats()
 
@@ -356,6 +359,123 @@ export class Office {
       this.nameButton(w)
       this.drawBoard(w)
     }
+    const changed = this.style !== style || JSON.stringify(this.roles) !== JSON.stringify(roles)
+    this.style = style
+    this.roles = { ...roles }
+    if (changed && this.helpers) this.setTeam(this.team)
+  }
+
+  // ----- サブ社員（見た目だけ） -----
+  // team = { claude: 2, codex: 1, gemini: 1 } みたいな人数
+  setTeam(team) {
+    this.team = { claude: 1, codex: 1, gemini: 1, ...(team || {}) }
+    for (const h of this.helpers) {
+      this.scene.remove(h.group)
+      h.group.traverse((part) => {
+        if (part.isMesh) { part.geometry.dispose(); part.material.dispose?.() }
+      })
+      h.tag.remove()
+    }
+    this.helpers = []
+    for (const who in PEOPLE) {
+      const extra = Math.min(2, Math.max(0, (this.team[who] || 1) - 1))
+      for (let i = 0; i < extra; i++) this.helpers.push(this.makeHelper(who, i))
+    }
+  }
+
+  makeHelper(who, index) {
+    const parent = this.workers[who]
+    const kinds = [
+      { kind: 'design', job: 'デザイン', shape: 'visual' },
+      { kind: 'test', job: 'テスト', shape: 'review' },
+    ]
+    // コードレビュー担当は、1人目をテスト担当にする（テストを動かすことが多いから）
+    if (parent.role === 'review') kinds.reverse()
+    const { kind, job, shape } = kinds[index]
+    const color = parent.color
+    const group = new THREE.Group()
+    // 本人の机の前の列に並べる。1人目は真ん中寄り（画面からはみ出さないように）
+    const inward = parent.group.position.x > 0.5 ? -1 : parent.group.position.x < -0.5 ? 1 : -1
+    const side = index === 0 ? inward : -inward
+    group.position.set(parent.group.position.x + side * 0.95, 0, parent.group.position.z + 2.45)
+    group.rotation.y = parent.group.rotation.y
+    group.scale.setScalar(0.66)
+    this.scene.add(group)
+
+    // 小さい机とノートPC
+    const top = box(2.0, 0.1, 1.1, mat(0xd5ac88, { roughness: 0.5 }))
+    top.position.set(0, 0.95, 0.35)
+    group.add(top)
+    for (const [lx, lz] of [[-0.9, -0.1], [0.9, -0.1], [-0.9, 0.8], [0.9, 0.8]]) {
+      const leg = box(0.08, 0.9, 0.08, mat(0x2a2d36))
+      leg.position.set(lx, 0.45, lz)
+      group.add(leg)
+    }
+    const pc = box(0.8, 0.04, 0.55, mat(0xb8bcc6, { metalness: 0.6, roughness: 0.3 }))
+    pc.position.set(0, 1.02, 0.45)
+    group.add(pc)
+    const hinge = new THREE.Group()
+    hinge.position.set(0, 1.04, 0.72)
+    hinge.rotation.x = 0.25
+    group.add(hinge)
+    const lid = box(0.8, 0.52, 0.03, mat(0xb8bcc6, { metalness: 0.6, roughness: 0.3 }))
+    lid.position.y = 0.26
+    hinge.add(lid)
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.44), new THREE.MeshBasicMaterial({ color: 0x0c1020 }))
+    screen.position.set(0, 0.26, -0.017)
+    screen.rotation.y = Math.PI
+    hinge.add(screen)
+    const logo = new THREE.Mesh(new THREE.CircleGeometry(0.06, 20), new THREE.MeshBasicMaterial({ color }))
+    logo.position.set(0, 0.26, 0.017)
+    hinge.add(logo)
+    const glow = new THREE.PointLight(color, 0, 2.2)
+    glow.position.set(0, 1.4, 0.2)
+    group.add(glow)
+    const seat = box(0.7, 0.1, 0.6, mat(0x2a2d36))
+    seat.position.set(0, 0.55, -0.55)
+    group.add(seat)
+
+    const character = makeCharacter(this.style || 'mini', shape, color)
+    group.add(character.body)
+
+    // 名札（押すと本人のカードを開く）
+    const tag = document.createElement('div')
+    tag.className = 'tag helper'
+    tag.style.setProperty('--c', '#' + color.getHexString())
+    tag.innerHTML = `<div class="tag-bubble"></div><button type="button" class="tag-select"></button><div class="tag-badge"></div>`
+    const button = tag.querySelector('button')
+    const name = `${parent.info.name} ${index + 2}`
+    button.textContent = `${name}・${job}`
+    button.setAttribute('aria-label', `${name}（${job}担当）。${parent.info.name}のログを開く`)
+    button.addEventListener('click', () => this.onSelect(who))
+    this.tagLayer.appendChild(tag)
+
+    return {
+      helper: true, parent: who, kind, info: { name }, color, group, glow, screen, tag, button,
+      ...character, state: 'idle', since: 0, until: 0, doing: '', verdict: null,
+    }
+  }
+
+  // 作業の内容から、どのサブ社員を動かすか決める
+  helperWork(who, text) {
+    const mine = this.helpers.filter((h) => h.parent === who)
+    if (!mine.length || !text) return
+    let target = null
+    if (text.startsWith('助っ人')) {
+      // 助っ人（サブエージェント）は順番に割り当てる
+      this.turn[who] = ((this.turn[who] ?? -1) + 1) % mine.length
+      target = mine[this.turn[who]]
+    } else if (/\.(css|scss|sass|less|html?|svg|vue|png|jpe?g)\b|スクショ|画面/i.test(text)) {
+      target = mine.find((h) => h.kind === 'design')
+    } else if (/コマンド|テスト|test|npm|build|ビルド|結果を確認/i.test(text)) {
+      target = mine.find((h) => h.kind === 'test')
+    }
+    if (!target) return
+    const t = this.clock.getElapsedTime()
+    if (target.state !== 'work') target.since = t
+    target.state = 'work'
+    target.doing = text.replace(/^助っ人:\s*/, '')
+    target.until = t + 7     // 7秒たったら休けい
   }
 
   nameButton(w) {
@@ -372,6 +492,16 @@ export class Office {
   setState(who, state) {
     const w = this.workers[who]
     if (!w) return
+    // 本人の作業が終わったら、サブ社員も一緒に終わる
+    if (state !== 'work') {
+      for (const h of this.helpers || []) {
+        if (h.parent !== who) continue
+        const worked = h.state === 'work' || h.state === 'done'
+        h.state = state === 'done' && worked ? 'done' : state === 'error' ? 'error' : 'idle'
+        h.since = this.clock.getElapsedTime()
+        h.doing = h.state === 'done' ? 'できた！' : ''
+      }
+    }
     w.state = state
     this.nameButton(w)
     w.since = this.clock.getElapsedTime()
@@ -406,66 +536,73 @@ export class Office {
     this.controls.update()
     this.camera.updateMatrixWorld()
 
-    for (const who in this.workers) {
-      const w = this.workers[who]
-      const age = t - w.since
-      const [left, right] = w.arms
-      let bodyY = Math.sin(t * 1.6 + w.group.position.x) * 0.015
-      let headTurn = 0
-      let headTilt = 0
-
-      if (w.state === 'work') {
-        // カタカタ打つ
-        left.rotation.x = -1.15 + Math.sin(t * 18) * 0.12
-        right.rotation.x = -1.15 + Math.sin(t * 18 + 1.6) * 0.12
-        left.rotation.z = right.rotation.z = 0
-        headTilt = 0.15 + Math.sin(t * 2) * 0.04
-        w.glow.intensity = 2.2 + Math.random() * 0.8
-        w.screen.material.color.setHSL(0.6, 0.4, 0.25 + Math.random() * 0.08)
-        if (Math.floor(t * 2.5) !== w.lastDraw) { w.lastDraw = Math.floor(t * 2.5); this.drawBoard(w) }
-      } else if (w.state === 'done' && age < 2.5) {
-        // ぴょんぴょん喜ぶ
-        bodyY = Math.abs(Math.sin(age * 7)) * 0.3
-        left.rotation.x = right.rotation.x = -2.9
-        left.rotation.z = 0.3
-        right.rotation.z = -0.3
-        w.glow.intensity = 1
-      } else if (w.state === 'wait') {
-        // まわりをきょろきょろ
-        headTurn = Math.sin(t * 0.9) * 0.6
-        left.rotation.x = right.rotation.x = -0.5
-        left.rotation.z = right.rotation.z = 0
-        w.glow.intensity = 0.6
-      } else if (w.state === 'error') {
-        headTilt = 0.4
-        left.rotation.x = right.rotation.x = -0.2
-        w.glow.intensity = 0.3
-      } else {
-        left.rotation.x = right.rotation.x = -0.45 + Math.sin(t * 1.6) * 0.03
-        left.rotation.z = right.rotation.z = 0
-        w.glow.intensity = w.state === 'done' ? 1 : 0.4
-        w.screen.material.color.set(0x0c1020)
-      }
-
-      w.body.position.y = bodyY
-      w.head.rotation.y += (headTurn - w.head.rotation.y) * 0.08
-      w.head.rotation.x += (headTilt - w.head.rotation.x) * 0.08
-
-      // まばたき
-      const blink = (t + w.group.position.x) % 4 < 0.12 ? 0.1 : 1
-      w.eyes.forEach((e) => {
-        e.scale.y = blink
-        e.material.color.set(w.state === 'error' ? 0xff4d4d : w.color)
-      })
-      if (w.gem) {
-        w.gem.rotation.y = t * 2
-        w.gem.position.y = 0.53 + Math.sin(t * 3) * 0.04
-      }
-
-      this.moveTag(w)
+    for (const who in this.workers) this.animate(this.workers[who], t)
+    for (const h of this.helpers) {
+      // しばらく何もなければ休けい
+      if (h.state === 'work' && t > h.until) { h.state = 'idle'; h.doing = '' }
+      this.animate(h, t)
     }
 
     this.renderer.render(this.scene, this.camera)
+  }
+
+  // 1人分の動き（本人もサブ社員も同じ）
+  animate(w, t) {
+    const age = t - w.since
+    const [left, right] = w.arms
+    let bodyY = Math.sin(t * 1.6 + w.group.position.x) * 0.015
+    let headTurn = 0
+    let headTilt = 0
+
+    if (w.state === 'work') {
+      // カタカタ打つ
+      left.rotation.x = -1.15 + Math.sin(t * 18) * 0.12
+      right.rotation.x = -1.15 + Math.sin(t * 18 + 1.6) * 0.12
+      left.rotation.z = right.rotation.z = 0
+      headTilt = 0.15 + Math.sin(t * 2) * 0.04
+      w.glow.intensity = 2.2 + Math.random() * 0.8
+      w.screen.material.color.setHSL(0.6, 0.4, 0.25 + Math.random() * 0.08)
+      if (w.canvas && Math.floor(t * 2.5) !== w.lastDraw) { w.lastDraw = Math.floor(t * 2.5); this.drawBoard(w) }
+    } else if (w.state === 'done' && age < 2.5) {
+      // ぴょんぴょん喜ぶ
+      bodyY = Math.abs(Math.sin(age * 7)) * 0.3
+      left.rotation.x = right.rotation.x = -2.9
+      left.rotation.z = 0.3
+      right.rotation.z = -0.3
+      w.glow.intensity = 1
+    } else if (w.state === 'wait') {
+      // まわりをきょろきょろ
+      headTurn = Math.sin(t * 0.9) * 0.6
+      left.rotation.x = right.rotation.x = -0.5
+      left.rotation.z = right.rotation.z = 0
+      w.glow.intensity = 0.6
+    } else if (w.state === 'error') {
+      headTilt = 0.4
+      left.rotation.x = right.rotation.x = -0.2
+      w.glow.intensity = 0.3
+    } else {
+      left.rotation.x = right.rotation.x = -0.45 + Math.sin(t * 1.6) * 0.03
+      left.rotation.z = right.rotation.z = 0
+      w.glow.intensity = w.state === 'done' ? 1 : 0.4
+      w.screen.material.color.set(0x0c1020)
+    }
+
+    w.body.position.y = bodyY
+    w.head.rotation.y += (headTurn - w.head.rotation.y) * 0.08
+    w.head.rotation.x += (headTilt - w.head.rotation.x) * 0.08
+
+    // まばたき
+    const blink = (t + w.group.position.x) % 4 < 0.12 ? 0.1 : 1
+    w.eyes.forEach((e) => {
+      e.scale.y = blink
+      e.material.color.set(w.state === 'error' ? 0xff4d4d : w.color)
+    })
+    if (w.gem) {
+      w.gem.rotation.y = t * 2
+      w.gem.position.y = 0.53 + Math.sin(t * 3) * 0.04
+    }
+
+    this.moveTag(w)
   }
 
   // 3Dの頭の上にHTMLの吹き出しを置く

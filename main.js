@@ -8,6 +8,24 @@ const { pathToFileURL } = require('url')
 const settings = require('./settings')
 const myVersion = require('./package.json').version
 
+// ===== データの保存場所 =====
+// npm start でも AI Team.app でも、同じ場所に保存する（アップデートしても消えない場所）
+const dataDir = path.join(app.getPath('appData'), 'ai-team')
+const oldDataDir = path.join(app.getPath('appData'), 'ai-team-launcher')   // AI Team.app で開いたときの昔の場所
+app.setPath('userData', dataDir)
+try {
+  fs.mkdirSync(dataDir, { recursive: true })
+  // 昔の場所にしかないファイルは引っ越す
+  for (const name of ['settings.json', 'projects.json', 'usage.json', 'project-settings.json']) {
+    const from = path.join(oldDataDir, name)
+    const to = path.join(dataDir, name)
+    if (fs.existsSync(from) && !fs.existsSync(to)) fs.copyFileSync(from, to)
+  }
+} catch {}
+
+// 「新しく作る」プロジェクトを置く、アプリ専用のフォルダ
+const projectsHome = path.join(os.homedir(), 'AI Team Projects')
+
 const agentNames = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini' }
 const agents = Object.keys(agentNames)
 
@@ -40,7 +58,7 @@ if (!validRoles(teamRoles(settings))) Object.assign(settings, defaultRoles)
 if (!styles.includes(settings.characterStyle)) settings.characterStyle = 'mini'
 
 // 設定画面で変えられるもの
-const EDIT_KEYS = ['claudeMode', 'claudeModel', 'codexSandbox', 'codexModel',
+const EDIT_KEYS = ['claudeMode', 'claudeModel', 'claudeEffort', 'codexSandbox', 'codexModel', 'codexEffort',
   'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github',
   'claudePath', 'codexPath', 'agyPath', ...Object.keys(defaultRoles), 'characterStyle']
 
@@ -333,8 +351,123 @@ function toolText(tool) {
   if (tool.name === 'Glob' || tool.name === 'Grep') return `探してる… ${name}`
   if (tool.name === 'Bash') return 'コマンド実行中…'
   if (tool.name === 'TodoWrite') return '計画を立ててる…'
+  if (tool.name === 'Task' || tool.name === 'Agent') return '助っ人を呼んでる…'
   return `${tool.name} を使ってる…`
 }
+
+// ===== モデルと使用量 =====
+// プロジェクトごとの設定（モデル・使用量・社員の人数）
+const MODEL_KEYS = ['claudeModel', 'claudeEffort', 'codexModel', 'codexEffort', 'geminiModel']
+const projectSetFile = path.join(app.getPath('userData'), 'project-settings.json')
+let projectSets = {}
+try { projectSets = JSON.parse(fs.readFileSync(projectSetFile, 'utf8')) || {} } catch {}
+
+let override = {}   // 実行中のプロジェクトの設定（なければ標準）
+function opt(key) {
+  return override[key] !== undefined ? override[key] : settings[key]
+}
+
+function cleanTeam(team) {
+  const out = {}
+  for (const who of agents) {
+    const n = Number(team?.[who])
+    out[who] = Number.isInteger(n) && n >= 1 && n <= 3 ? n : 1
+  }
+  return out
+}
+
+ipcMain.handle('get-project-settings', (e, folder) => {
+  const s = projectSets[folder] || {}
+  return { ...s, team: cleanTeam(s.team) }
+})
+
+ipcMain.handle('save-project-settings', (e, folder, values) => {
+  if (!validFolder(folder) || !values || typeof values !== 'object') return false
+  const save = { team: cleanTeam(values.team) }
+  for (const key of MODEL_KEYS) {
+    // 空でない文字なら「このプロジェクトだけの設定」として覚える
+    if (typeof values[key] === 'string' && values[key] !== '__default') save[key] = values[key].slice(0, 100)
+  }
+  projectSets[folder] = save
+  writeJson(projectSetFile, projectSets)
+  return true
+})
+
+// ----- 選べるモデルの一覧 -----
+const CLAUDE_MODELS = [
+  { id: 'best', name: 'best（使える中で一番かしこい）' },
+  { id: 'fable', name: 'Fable（一番大きい作業向け）' },
+  { id: 'opus', name: 'Opus（むずかしい作業）' },
+  { id: 'sonnet', name: 'Sonnet（ふだんの作業）' },
+  { id: 'haiku', name: 'Haiku（速い・軽い）' },
+  { id: 'opusplan', name: 'opusplan（計画はOpus、作業はSonnet）' },
+  { id: 'opus[1m]', name: 'Opus（長い文章OK・100万トークン）' },
+  { id: 'sonnet[1m]', name: 'Sonnet（長い文章OK・100万トークン）' },
+]
+const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh']
+
+// JSONの中から「モデルっぽいもの」のリストを探す
+function findModelList(obj) {
+  if (Array.isArray(obj) && obj.some((x) => x && typeof x === 'object' && (x.slug || x.model || x.id))) return obj
+  if (obj && typeof obj === 'object') {
+    for (const v of Object.values(obj)) {
+      const found = findModelList(v)
+      if (found) return found
+    }
+  }
+  return null
+}
+
+function effortList(item) {
+  const list = item.supported_reasoning_levels || item.supportedReasoningEfforts || item.reasoning_levels || []
+  return list.map((x) => (typeof x === 'string' ? x : x.effort || x.reasoningEffort)).filter(Boolean)
+}
+
+async function codexModels() {
+  const r = await quick(cmdFor('codex'), ['debug', 'models'], 25)
+  try {
+    const start = r.out.search(/[[{]/)
+    const list = findModelList(JSON.parse(r.out.slice(start))) || []
+    return list
+      .filter((x) => x.visibility !== 'hide' && x.hidden !== true)
+      .map((x) => ({
+        id: x.slug || x.model || x.id,
+        name: x.display_name || x.displayName || x.slug || x.model || x.id,
+        efforts: effortList(x),
+        effort: x.default_reasoning_level || x.defaultReasoningEffort || '',
+      }))
+  } catch {
+    return []
+  }
+}
+
+async function geminiModels() {
+  const r = await quick(cmdFor('agy'), ['models'], 25)
+  if (!r.ok) return []
+  const out = []
+  for (const line of r.out.split('\n')) {
+    // 行の中の「gemini-3.5-flash」みたいな名前を拾う
+    const m = /([a-z][a-z0-9]*(?:[-.][a-z0-9]+)+)/i.exec(line)
+    if (m && !/^(https?|model|name|id)$/i.test(m[1]) && !out.some((x) => x.id === m[1])) {
+      out.push({ id: m[1], name: line.trim().replace(/\s+/g, ' ').slice(0, 80) })
+    }
+  }
+  return out
+}
+
+let modelOptions = null
+ipcMain.handle('get-model-options', async (e, again) => {
+  if (!modelOptions || again) {
+    const [codex, gemini] = await Promise.all([codexModels(), geminiModels()])
+    modelOptions = {
+      claude: { models: CLAUDE_MODELS, efforts: CLAUDE_EFFORTS },
+      codex: { models: codex, efforts: CODEX_EFFORTS },
+      gemini: { models: gemini, efforts: [] },
+    }
+  }
+  return modelOptions
+})
 
 // ===== 権限 =====
 // edit = true  → 実装・修正担当（書き込みOK）
@@ -366,7 +499,8 @@ function geminiMode(edit) {
 // ===== Claude =====
 async function askClaude(folder, prompt, again, edit = null) {
   const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...claudeArgs(edit)]
-  if (settings.claudeModel) args.push('--model', settings.claudeModel)
+  if (opt('claudeModel')) args.push('--model', opt('claudeModel'))
+  if (opt('claudeEffort')) args.push('--effort', opt('claudeEffort'))
   if (again) args.push('--continue')   // 前回の続きとして話す
 
   let answer = ''
@@ -378,7 +512,8 @@ async function askClaude(folder, prompt, again, edit = null) {
     if (ev.type === 'assistant' && ev.message) {
       for (const part of ev.message.content || []) {
         if (part.type === 'text') say('claude', 'text', part.text)
-        if (part.type === 'tool_use') say('claude', 'doing', toolText(part))
+        // 助っ人（サブエージェント）の作業には印をつける（3Dで別の社員を動かす）
+        if (part.type === 'tool_use') say('claude', 'doing', (ev.parent_tool_use_id ? '助っ人: ' : '') + toolText(part))
       }
     }
     if (ev.type === 'rate_limit_event') saveClaudeLimit(ev.rate_limit_info)
@@ -402,7 +537,8 @@ async function askClaude(folder, prompt, again, edit = null) {
 async function askCodex(folder, prompt, shot, edit = null) {
   const outFile = path.join(os.tmpdir(), `ai-team-codex-${randomUUID()}.txt`)
   const args = ['exec', '--json', '--sandbox', codexSandbox(edit), '--skip-git-repo-check', '-o', outFile]
-  if (settings.codexModel) args.push('--model', settings.codexModel)
+  if (opt('codexModel')) args.push('--model', opt('codexModel'))
+  if (opt('codexEffort')) args.push('-c', `model_reasoning_effort="${opt('codexEffort')}"`)
   if (shot) args.push('--image', path.resolve(folder, shot), '--')
   args.push(prompt)
 
@@ -456,7 +592,7 @@ async function askGemini(folder, prompt, edit = null) {
   const args = ['-p', prompt, '--print-timeout', settings.timeLimit + 'm']
   const mode = geminiMode(edit)
   if (mode && mode !== 'default') args.push('--mode', mode)
-  if (settings.geminiModel) args.push('--model', settings.geminiModel)
+  if (opt('geminiModel')) args.push('--model', opt('geminiModel'))
 
   const r = await run('gemini', cmdFor('agy'), args, folder, (line) => say('gemini', 'log', line))
 
@@ -550,6 +686,26 @@ ipcMain.handle('save-projects', (e, list) => {
   }
 })
 
+// 新しいプロジェクトを ~/AI Team Projects の中に作る
+ipcMain.handle('create-project', async (e, name) => {
+  // フォルダ名に使えない文字をのぞく
+  const clean = String(name || '').replace(/[\/\\:*?"<>|\0]/g, '').replace(/^\.+/, '').trim().slice(0, 60)
+  if (!clean) return { ok: false, error: '名前を入れてね' }
+  const folder = path.join(projectsHome, clean)
+  if (fs.existsSync(folder)) return { ok: false, error: '同じ名前のプロジェクトがもうあるよ' }
+  try {
+    fs.mkdirSync(folder, { recursive: true })
+    fs.writeFileSync(path.join(folder, 'README.md'), `# ${clean}\n\nAI Team で作ったプロジェクト。\n`)
+    // git の準備（レビュー担当が git diff で変更を見られるように）
+    try { await command('git', ['init', '-q'], folder) } catch {}
+    return { ok: true, folder: fs.realpathSync(folder) }
+  } catch (err) {
+    return { ok: false, error: 'フォルダを作れなかったよ: ' + err.message }
+  }
+})
+
+ipcMain.handle('projects-home', () => projectsHome)
+
 ipcMain.handle('stop', () => {
   if (!active || stopped) return false
   stopped = true
@@ -575,6 +731,11 @@ ipcMain.handle('start', async (e, payload) => {
 
   active = true
   stopped = false
+  // このプロジェクトだけのモデル・使用量
+  override = {}
+  for (const key of MODEL_KEYS) {
+    if (projectSets[folder]?.[key] !== undefined) override[key] = projectSets[folder][key]
+  }
   let step = 'error'
   try {
     for (const who of agent ? [agent] : agents) say(who, 'state', 'idle')
@@ -589,6 +750,7 @@ ipcMain.handle('start', async (e, payload) => {
     }
   } finally {
     active = false
+    override = {}
   }
   if (stopped) {
     for (const who of agent ? [agent] : agents) say(who, 'state', 'idle')

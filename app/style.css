@@ -529,3 +529,35 @@ input, select {
 #office { display: grid; place-items: center; color: #c5cde0; }
 #office canvas { display: block; }
 .project-view.hidden, .card.hidden, .steps.hidden { display: none; }
+
+/* プロジェクト追加・編成 */
+.proj-where { display: flex; flex-direction: column; gap: 10px; }
+.where-tabs { display: flex; gap: 6px; padding: 4px; background: #0d1017; border-radius: 12px; align-self: flex-start; }
+.where-tab { background: none; color: var(--sub); }
+.where-tab.on { background: #232838; color: var(--text); font-weight: 700; }
+.where-page { display: flex; flex-direction: column; gap: 8px; }
+.where-page label { display: flex; flex-direction: column; gap: 6px; color: var(--sub); }
+.where-page.hidden { display: none; }
+.where-page code, .hint code { background: #1b1f2b; padding: 1px 6px; border-radius: 4px; }
+#projBox h3 { margin-top: 6px; font-size: 13px; }
+.team-rows { display: flex; flex-direction: column; gap: 8px; }
+.team-row {
+  display: grid;
+  grid-template-columns: 110px 90px 1fr 1fr;
+  gap: 8px;
+  align-items: end;
+  padding: 10px 12px;
+  background: #0d1017;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.team-row .who { display: flex; align-items: center; gap: 8px; font-weight: 700; padding-bottom: 8px; }
+.team-row label { display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: 11px; min-width: 0; }
+.team-row select { width: 100%; }
+.team-row .none { color: var(--sub); font-size: 11px; padding-bottom: 10px; }
+#teamBtn { -webkit-app-region: no-drag; }
+
+/* サブ社員の名札は小さめ */
+.tag.helper .tag-select { font-size: 10px; padding: 2px 8px; opacity: .85; }
+.tag.helper .tag-bubble { font-size: 11px; max-width: 170px; }
+.proj-where.hidden { display: none; }

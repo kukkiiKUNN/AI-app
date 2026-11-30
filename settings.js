@@ -19,10 +19,12 @@ module.exports = {
   // bypassPermissions = 何でも勝手にやる（npm install なども）
   claudeMode: 'acceptEdits',
   claudeModel: '',          // 空ならいつものモデル（例: opus, sonnet）
+  claudeEffort: '',         // 使用量（考える深さ）。空ならいつもの（low〜max）
 
   // Codex: read-only = ファイルは書き換えない
   codexSandbox: 'read-only',
   codexModel: '',
+  codexEffort: '',          // 使用量（考える深さ）。空ならいつもの
 
   // Gemini（Antigravity CLI）: plan = 編集しないで考えるだけ
   geminiMode: 'plan',
