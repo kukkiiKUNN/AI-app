@@ -914,6 +914,7 @@ async function checkAccounts() {
     window.api.checkAccount(who).then((r) => {
       aiReady[who] = r.installed && !r.broken && r.login !== false
       sortAi()
+      renderSetUsage()
       row.querySelector('[data-do="install"]').classList.toggle('hidden', r.installed)
       row.querySelector('[data-do="login"]').classList.toggle('hidden', !r.installed)
       row.querySelector('[data-do="logout"]').classList.toggle('hidden', !r.installed || r.login === false)
@@ -1187,17 +1188,19 @@ function showUsage(data) {
   }
 }
 
-// 設定の「使用状況」：AIごとに、メーターを大きく
+// 設定の「使用状況」：使えるAI（連携ずみ）を全部、メーターを大きく
 function renderSetUsage() {
   const box = $('setUsage')
-  box.innerHTML = ['claude', 'codex', 'gemini'].map((who) => {
+  const shown = AGENTS.filter((who) => aiReady[who] !== false)   // 確認中のAIも出しておく
+  if (!shown.length) { box.innerHTML = '<div class="srow"><div class="srow-text"><small>連携しているAIがまだないよ。「AIの連携」から登録してね</small></div></div>'; return }
+  box.innerHTML = shown.map((who) => {
     const color = '#' + PEOPLE[who].color.toString(16).padStart(6, '0')
     return `<div class="set-u" style="--c:${color}">
       <h3 class="set-sub"><span class="dot"></span>${NAMES[who]}<button class="set-btn" data-more="${who}" title="${DETAIL_HINT[who]}">詳しく見る</button></h3>
       <div class="set-u-list" data-who="${who}"></div>
     </div>`
   }).join('')
-  for (const who of ['claude', 'codex', 'gemini']) {
+  for (const who of shown) {
     const list = lastUsage?.[who] || {}
     const rows = Object.entries(list).map(([name, w]) => {
       const done = w.resetAt && w.resetAt < Date.now()

@@ -2,6 +2,11 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-12-01 v0.21.12-beta（Claude）
+- 設定の「使用状況」に、連携しているAIを全部出すようにした（前は Claude・Codex・Gemini だけ）
+  - 使えないAI（ログインしてない・入ってない）は出さない。確認中のあいだは出しておく（`renderSetUsage` の `shown`）
+  - 使用量が取れないAIは「使用量はアプリでは見られないよ」と「詳しく見る」ボタン
+
 ## 2026-11-30 v0.21.11-beta（Claude）
 - Mac で Cursor・Copilot を、ターミナルと同じ zsh（`/bin/zsh -ilc 'exec "$0" "$@"'`）を通して動かすようにした（`throughShell`）
   - Finder から開いたアプリだと Cursor が何も出さずに終わるが、ターミナルから `npm start` で開くと動いた
