@@ -328,7 +328,7 @@ function run(who, cmd, args, folder, onLine, extraEnv = {}) {
       clearTimeout(forceTimer)
       running = running.filter((run) => run !== child)
       if (rest) { all += rest; onLine(rest) }
-      if (code === 0 && !timedOut) return done({ ok: true, text: all })
+      if (code === 0 && !timedOut) return done({ ok: true, text: all, errText })
       // エラーの最後のほうだけ見せる
       const tail = (errText.trim() || all.trim()).split('\n').slice(-12).join('\n')
       done({ ok: false, text: all, error: tail || `終了コード ${code} で止まったよ` })
@@ -690,7 +690,8 @@ async function askClaude(folder, prompt, again, edit = null, resume = '') {
     showFail('claude', claudeError || r.error)
     return { ok: false }
   }
-  say('claude', 'answer', answer || '（返事がなかったよ）')
+  if (!answer.trim()) { showFail('claude', '返事が空っぽだったよ（何もできずに終わったみたい）'); return { ok: false } }
+  say('claude', 'answer', answer)
   say('claude', 'state', 'done')
   return { ok: true, text: answer, session }
 }
@@ -751,7 +752,8 @@ async function askCodex(folder, prompt, shot, edit = null) {
   if (stopped) { say('codex', 'state', 'idle'); return { ok: false } }
   say('boss', 'usage', getUsage())
   if (!r.ok || failed) { showFail('codex', failed || r.error); return { ok: false } }
-  say('codex', 'answer', answer || '（返事がなかったよ）')
+  if (!answer.trim()) { showFail('codex', '返事が空っぽだったよ（何もできずに終わったみたい）'); return { ok: false } }
+  say('codex', 'answer', answer)
   say('codex', 'state', 'done')
   return { ok: true, text: answer }
 }
@@ -764,16 +766,23 @@ async function askGemini(folder, prompt, edit = null) {
 
   const r = await run('gemini', cmdFor('agy'), args, folder, (line) => say('gemini', 'log', line))
 
-  saveGeminiLimit((r.error || '') + '\n' + r.text)
-  // ヘッドレスでは確認できないので、止められたら通知する
-  const said = (r.error || '') + '\n' + r.text
-  if (/cannot prompt|auto-denied|permission/i.test(said) && /denied|required/i.test(said)) {
+  // エラーの文は stderr に出ることがあるので、全部まとめて見る
+  const said = [r.error, r.errText, r.text].filter(Boolean).join('\n')
+  saveGeminiLimit(said)
+  if (stopped) { say('gemini', 'state', 'idle'); return { ok: false } }
+
+  // ヘッドレスでは確認できないので、止められたら「失敗」にして通知する
+  // （agy は止められても正常終了することがあるので、ここで見分ける）
+  const denied = /cannot prompt|auto-denied/i.test(said)
+  if (denied) {
     const what = /"(\w+)" permission/.exec(said)?.[1] || 'command'
     notifyBlocked('gemini', folder, `Gemini が「${what}」の許可が必要な操作をしようとして止められたよ`, 'allow-safe-gemini')
+    showFail('gemini', `許可が必要な操作（${what}）で止められたよ。🔔 から安全なコマンドを許可するか、⚙️ → 動き方 で Gemini の許可の範囲を変えてね`)
+    return { ok: false }
   }
-  if (stopped) { say('gemini', 'state', 'idle'); return { ok: false } }
   if (!r.ok) { showFail('gemini', r.error); return { ok: false } }
-  say('gemini', 'answer', r.text.trim() || '（返事がなかったよ）')
+  if (!r.text.trim()) { showFail('gemini', '返事が空っぽだったよ（何もできずに終わったみたい）'); return { ok: false } }
+  say('gemini', 'answer', r.text.trim())
   say('gemini', 'state', 'done')
   return { ok: true, text: r.text }
 }

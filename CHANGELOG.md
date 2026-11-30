@@ -2,6 +2,12 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.8.1-beta（Claude）
+- 修正：Gemini（agy）が許可なしで止められても、正常終了（exit 0）・返事なしで終わるため「完了・レビューも通った」と表示されていた
+  - `run()` の結果に `errText`（stderr）を入れて、agy の「cannot prompt / auto-denied」を見分けて失敗にする
+  - 止められたら 🔔 に通知（「安全なコマンドを許可」＋「⚙️ 許可の範囲を変える」ボタン）
+  - Claude / Codex / Gemini とも、返事が空っぽなら失敗にする（空のレビューが OK 判定になっていた）
+
 ## 2026-11-30 v0.8.0-beta（Claude）
 - ⚙️ 動き方 に AI ごとの「許可の範囲」（`claudeLevel` / `codexLevel` / `geminiLevel` = `ask` / `important` / `full`）。前の「ファイル操作（個別指示）」の代わり
   - Claude：ask = `default`、important = `acceptEdits`、full = `bypassPermissions`。full 以外は `--permission-prompt-tool mcp__aiteam__approve` で途中でアプリに聞く

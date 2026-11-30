@@ -1203,6 +1203,7 @@ function renderBell() {
     const btns = item.querySelector('.note-btns')
     if (waitingNow) btns.append(...approvalButtons(n))
     if (n.action === 'allow-safe-gemini') btns.append(allowGeminiButton())
+    if (n.kind === 'blocked') btns.append(levelButton())
     item.onclick = (e) => {
       if (e.target.closest('button')) return
       jumpTo(n)
@@ -1232,6 +1233,19 @@ function allowGeminiButton() {
     b.disabled = true
     const r = await window.api.allowSafeGemini()
     b.textContent = r.ok ? `✅ ${r.added.length}個 許可したよ（次から止まりにくくなるよ）` : '❌ ' + r.error
+  }
+  return b
+}
+
+// ⚙️ 動き方（許可の範囲）を開くボタン
+function levelButton() {
+  const b = document.createElement('button')
+  b.className = 'ghost small'
+  b.textContent = '⚙️ 許可の範囲を変える'
+  b.onclick = () => {
+    $('bellPanel').classList.add('hidden')
+    $('setBtn').click()
+    openTab('work')
   }
   return b
 }
