@@ -1,0 +1,489 @@
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
+const { spawn, execSync } = require('child_process')
+const path = require('path')
+const fs = require('fs')
+const os = require('os')
+const settings = require('./settings')
+const myVersion = require('./package.json').version
+
+// ===== 設定の読み込み =====
+// settings.js（初期値）→ my-settings.js → 設定画面で保存したもの、の順に上書き
+try { Object.assign(settings, require('./my-settings')) } catch {}
+const saveFile = path.join(app.getPath('userData'), 'settings.json')
+try { Object.assign(settings, JSON.parse(fs.readFileSync(saveFile, 'utf8'))) } catch {}
+
+// 設定画面で変えられるもの
+const EDIT_KEYS = ['claudeMode', 'claudeModel', 'codexSandbox', 'codexModel',
+  'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github']
+
+// ===== PATH =====
+// アイコンから起動すると PATH が少ないので、よくある場所とターミナルの PATH を足す
+const home = os.homedir()
+process.env.PATH = [
+  path.join(home, '.local/bin'),
+  path.join(home, '.claude/local'),
+  path.join(home, '.npm-global/bin'),
+  '/opt/homebrew/bin',
+  '/usr/local/bin',
+  process.env.PATH,
+].join(':')
+try {
+  const shellPath = execSync('/bin/zsh -ilc "echo __PATH__$PATH"', { timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })
+    .toString().split('__PATH__').pop().trim()
+  if (shellPath) process.env.PATH = shellPath + ':' + process.env.PATH
+} catch {}
+
+// ===== 窓 =====
+let win
+let running = []    // 今動いているAI
+let stopped = false
+
+app.whenReady().then(() => {
+  if (app.dock) app.dock.setIcon(path.join(__dirname, 'icon.png'))
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1100,
+    minHeight: 700,
+    backgroundColor: '#0b0d12',
+    titleBarStyle: 'hiddenInset',
+    webPreferences: { preload: path.join(__dirname, 'preload.js') },
+  })
+  win.loadFile(path.join(__dirname, 'app', 'index.html'))
+})
+app.on('window-all-closed', () => app.quit())
+
+// 画面にメッセージを送る
+function say(who, type, data) {
+  if (win && !win.isDestroyed()) win.webContents.send('ai', { who, type, data })
+}
+
+// ===== AIを動かす =====
+// 結果は { ok, text, error }
+function run(who, cmd, args, folder, onLine) {
+  return new Promise((done) => {
+    if (stopped) return done({ ok: false, text: '', error: '停止しました' })
+
+    const p = spawn(cmd, args, { cwd: folder, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    running.push(p)
+    let all = ''
+    let rest = ''
+    let errText = ''
+    let finished = false
+
+    // 制限時間をこえたら止める
+    const timer = setTimeout(() => {
+      errText += `\n${settings.timeLimit}分たっても終わらなかったので止めたよ`
+      p.kill()
+    }, settings.timeLimit * 60 * 1000)
+
+    const finish = (result) => {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      running = running.filter((x) => x !== p)
+      done(result)
+    }
+
+    p.stdout.on('data', (d) => {
+      rest += d.toString()
+      const lines = rest.split('\n')
+      rest = lines.pop()
+      for (const line of lines) {
+        all += line + '\n'
+        onLine(line)
+      }
+    })
+    p.stderr.on('data', (d) => {
+      errText += d.toString()
+      say(who, 'log', d.toString())
+    })
+    p.on('error', (e) => {
+      const msg = e.code === 'ENOENT'
+        ? `「${cmd}」が見つからないよ。⚙️ 設定 → アカウント でインストールしてね`
+        : e.message
+      finish({ ok: false, text: '', error: msg })
+    })
+    p.on('close', (code) => {
+      if (rest) { all += rest; onLine(rest) }
+      if (code === 0) return finish({ ok: true, text: all })
+      // エラーの最後のほうだけ見せる
+      const tail = (errText.trim() || all.trim()).split('\n').slice(-12).join('\n')
+      finish({ ok: false, text: all, error: tail || `終了コード ${code} で止まったよ` })
+    })
+  })
+}
+
+// 失敗したときに画面に出す
+function showFail(who, error) {
+  say(who, 'fail', error)
+  say(who, 'state', 'error')
+}
+
+// ツール名を日本語にする（3Dの吹き出し用）
+function toolText(tool) {
+  const file = tool.input && (tool.input.file_path || tool.input.path || tool.input.pattern || '')
+  const name = file ? path.basename(String(file)) : ''
+  if (tool.name === 'Read') return `読んでる… ${name}`
+  if (tool.name === 'Edit' || tool.name === 'MultiEdit') return `書き直してる… ${name}`
+  if (tool.name === 'Write') return `新しく作ってる… ${name}`
+  if (tool.name === 'Glob' || tool.name === 'Grep') return `探してる… ${name}`
+  if (tool.name === 'Bash') return 'コマンド実行中…'
+  if (tool.name === 'TodoWrite') return '計画を立ててる…'
+  return `${tool.name} を使ってる…`
+}
+
+// ===== Claude（実装） =====
+async function askClaude(folder, prompt, again) {
+  say('claude', 'state', 'work')
+  say('claude', 'doing', '考えてる…')
+  const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', settings.claudeMode]
+  if (settings.claudeModel) args.push('--model', settings.claudeModel)
+  if (again) args.push('--continue')   // 前回の続きとして話す
+
+  let answer = ''
+  let claudeError = ''
+  const r = await run('claude', 'claude', args, folder, (line) => {
+    let ev
+    try { ev = JSON.parse(line) } catch { return say('claude', 'log', line) }
+
+    if (ev.type === 'assistant' && ev.message) {
+      for (const part of ev.message.content || []) {
+        if (part.type === 'text') say('claude', 'text', part.text)
+        if (part.type === 'tool_use') say('claude', 'doing', toolText(part))
+      }
+    }
+    if (ev.type === 'result') {
+      answer = ev.result || ''
+      if (ev.is_error) claudeError = answer || 'Claudeがエラーを返したよ'
+    }
+  })
+
+  if (stopped) { say('claude', 'state', 'idle'); return { ok: false } }
+  if (!r.ok || claudeError) {
+    showFail('claude', claudeError || r.error)
+    return { ok: false }
+  }
+  say('claude', 'answer', answer || '（返事がなかったよ）')
+  say('claude', 'state', 'done')
+  return { ok: true, text: answer }
+}
+
+// ===== Codex（コードレビュー） =====
+async function askCodex(folder, prompt) {
+  say('codex', 'state', 'work')
+  say('codex', 'doing', 'コードを読んでる…')
+  const outFile = path.join(os.tmpdir(), `ai-team-codex-${Date.now()}.txt`)
+  const args = ['exec', '--sandbox', settings.codexSandbox, '--skip-git-repo-check', '-o', outFile]
+  if (settings.codexModel) args.push('--model', settings.codexModel)
+  args.push(prompt)
+
+  const r = await run('codex', 'codex', args, folder, (line) => say('codex', 'log', line))
+
+  let answer = r.text
+  if (fs.existsSync(outFile)) {
+    answer = fs.readFileSync(outFile, 'utf8')
+    fs.unlinkSync(outFile)
+  }
+  if (stopped) { say('codex', 'state', 'idle'); return { ok: false } }
+  if (!r.ok) { showFail('codex', r.error); return { ok: false } }
+  say('codex', 'answer', answer || '（返事がなかったよ）')
+  say('codex', 'state', 'done')
+  return { ok: true, text: answer }
+}
+
+// ===== Gemini（画面チェック） =====
+async function askGemini(folder, prompt) {
+  say('gemini', 'state', 'work')
+  say('gemini', 'doing', '画面を見てる…')
+  const args = ['-p', prompt, '--print-timeout', settings.timeLimit + 'm']
+  if (settings.geminiMode && settings.geminiMode !== 'default') args.push('--mode', settings.geminiMode)
+  if (settings.geminiModel) args.push('--model', settings.geminiModel)
+
+  const r = await run('gemini', 'agy', args, folder, (line) => say('gemini', 'log', line))
+
+  if (stopped) { say('gemini', 'state', 'idle'); return { ok: false } }
+  if (!r.ok) { showFail('gemini', r.error); return { ok: false } }
+  say('gemini', 'answer', r.text.trim() || '（返事がなかったよ）')
+  say('gemini', 'state', 'done')
+  return { ok: true, text: r.text }
+}
+
+// ===== スクリーンショット =====
+// 「確認するページ」が空なら、フォルダの index.html を撮る
+async function takeShot(folder, page) {
+  let url = (page || '').trim()
+  if (!url) {
+    const index = path.join(folder, 'index.html')
+    if (!fs.existsSync(index)) return null
+    url = 'file://' + index
+  } else if (!/^(https?|file):/.test(url)) {
+    url = 'file://' + path.resolve(folder, url)
+  }
+
+  say('gemini', 'doing', 'スクショを撮ってる…')
+  const shotWin = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { offscreen: true } })
+  try {
+    await shotWin.loadURL(url)
+    await new Promise((r) => setTimeout(r, 2000))   // アニメーションが落ち着くまで待つ
+    const img = await shotWin.webContents.capturePage()
+    const dir = path.join(folder, '.ai-team')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'screen.png'), img.toPNG())
+    say('gemini', 'shot', 'file://' + path.join(dir, 'screen.png') + '?t=' + Date.now())
+    return '.ai-team/screen.png'
+  } catch (e) {
+    say('gemini', 'log', `スクショ失敗: ${e.message}`)
+    return null
+  } finally {
+    shotWin.destroy()
+  }
+}
+
+// 「判定: 要修正」があるか
+function needFix(text) {
+  return /判定\s*[:：]\s*要修正/.test(text || '')
+}
+
+// ===== 開発の流れ =====
+ipcMain.handle('pick-folder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] })
+  return r.canceled ? null : r.filePaths[0]
+})
+
+ipcMain.handle('stop', () => {
+  stopped = true
+  running.forEach((p) => p.kill())
+  say('boss', 'step', 'stop')
+})
+
+ipcMain.handle('start', async (e, { folder, request, page, maxFix }) => {
+  stopped = false
+  for (const who of ['claude', 'codex', 'gemini']) say(who, 'state', 'idle')
+
+  // 1. Claudeが実装
+  say('boss', 'step', 'build')
+  let claude = await askClaude(folder, settings.claudePrompt(request), false)
+  if (stopped) return
+  if (!claude.ok) return say('boss', 'step', 'error')
+
+  for (let round = 0; round <= maxFix; round++) {
+    // 2. CodexとGeminiが同時にレビュー
+    say('boss', 'step', 'review')
+    say('claude', 'state', 'wait')
+    const shot = await takeShot(folder, page)
+    const [codex, gemini] = await Promise.all([
+      askCodex(folder, settings.codexPrompt(request, claude.text)),
+      askGemini(folder, settings.geminiPrompt(request, claude.text, shot)),
+    ])
+    if (stopped) return
+    say('claude', 'state', 'done')
+
+    // 2人とも失敗したら止める
+    if (!codex.ok && !gemini.ok) return say('boss', 'step', 'error')
+
+    if (codex.ok) say('codex', 'verdict', needFix(codex.text) ? 'fix' : 'ok')
+    if (gemini.ok) say('gemini', 'verdict', needFix(gemini.text) ? 'fix' : 'ok')
+
+    if (!needFix(codex.text) && !needFix(gemini.text)) {
+      // 片方が失敗していたら「一部だけ」と伝える
+      say('boss', 'step', codex.ok && gemini.ok ? 'finish' : 'half')
+      return
+    }
+    if (round === maxFix) return say('boss', 'step', 'limit')
+
+    // 3. Claudeが修正
+    say('boss', 'step', 'fix')
+    say('boss', 'round', round + 1)
+    claude = await askClaude(folder, settings.fixPrompt(request, codex.text || '（失敗）', gemini.text || '（失敗）'), true)
+    if (stopped) return
+    if (!claude.ok) return say('boss', 'step', 'error')
+  }
+})
+
+// ===== 設定画面 =====
+ipcMain.handle('get-settings', () => {
+  const now = {}
+  for (const key of EDIT_KEYS) now[key] = settings[key]
+  return now
+})
+
+ipcMain.handle('save-settings', (e, values) => {
+  const save = {}
+  for (const key of EDIT_KEYS) {
+    if (values[key] === undefined) continue
+    settings[key] = values[key]
+    save[key] = values[key]
+  }
+  fs.mkdirSync(path.dirname(saveFile), { recursive: true })
+  fs.writeFileSync(saveFile, JSON.stringify(save, null, 2))
+  return true
+})
+
+// ===== アカウント（インストール・ログイン・テスト） =====
+const TOOLS = {
+  claude: {
+    cmd: 'claude',
+    install: 'curl -fsSL https://claude.ai/install.sh | bash',
+    login: 'claude auth login',
+    logout: 'claude auth logout',
+    test: ['-p', '「OK」とだけ返事して'],
+  },
+  codex: {
+    cmd: 'codex',
+    install: 'npm install -g @openai/codex',
+    login: 'codex login',
+    logout: 'codex logout',
+    test: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '「OK」とだけ返事して'],
+  },
+  gemini: {
+    cmd: 'agy',
+    install: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+    login: 'agy',                       // 起動するとログイン画面が出る
+    logout: 'agy',                      // 中で /logout と打つ
+    test: ['-p', '「OK」とだけ返事して'],
+  },
+}
+
+// 短いコマンドを動かして結果をもらう
+function quick(cmd, args, seconds) {
+  return new Promise((done) => {
+    const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    const timer = setTimeout(() => { out += '\n（時間切れ）'; p.kill() }, seconds * 1000)
+    p.stdout.on('data', (d) => (out += d))
+    p.stderr.on('data', (d) => (out += d))
+    p.on('error', (e) => { clearTimeout(timer); done({ ok: false, out: '', missing: e.code === 'ENOENT' }) })
+    p.on('close', (code) => { clearTimeout(timer); done({ ok: code === 0, out: out.trim() }) })
+  })
+}
+
+ipcMain.handle('check-account', async (e, who) => {
+  const tool = TOOLS[who]
+  const v = await quick(tool.cmd, ['--version'], 15)
+  if (v.missing) return { installed: false }
+
+  const result = { installed: true, version: v.out.split('\n')[0], login: null, detail: '' }
+
+  if (who === 'claude') {
+    const s = await quick('claude', ['auth', 'status', '--json'], 15)
+    try {
+      const j = JSON.parse(s.out)
+      result.login = !!(j.loggedIn ?? j.logged_in ?? j.authenticated)
+      result.detail = j.email || j.account?.email || j.authMethod || ''
+    } catch {
+      result.login = s.ok ? true : null
+      result.detail = s.out.split('\n')[0]
+    }
+  }
+  if (who === 'codex') {
+    const s = await quick('codex', ['login', 'status'], 15)
+    result.login = s.ok
+    result.detail = s.out.split('\n').pop()
+  }
+  // agy にはログイン確認のコマンドがないので「テスト」で確かめる
+  return result
+})
+
+ipcMain.handle('test-account', async (e, who) => {
+  const tool = TOOLS[who]
+  const r = await quick(tool.cmd, tool.test, 120)
+  if (r.missing) return { ok: false, out: 'インストールされてないよ' }
+  return { ok: r.ok, out: r.out.split('\n').slice(-8).join('\n') }
+})
+
+// ターミナルを開いてコマンドを打つ（ログインはブラウザが開くので、ターミナルでやる）
+ipcMain.handle('open-terminal', (e, who, what) => {
+  const command = TOOLS[who][what]
+  const text = command.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+  spawn('osascript', [
+    '-e', 'tell application "Terminal" to activate',
+    '-e', `tell application "Terminal" to do script "${text}"`,
+  ])
+  return command
+})
+
+// ===== アップデート =====
+
+// a のほうが新しい？（例: "1.2.0" と "1.1.5"）
+function isNewer(a, b) {
+  const x = a.replace(/^v/, '').split('.').map(Number)
+  const y = b.replace(/^v/, '').split('.').map(Number)
+  for (let i = 0; i < 3; i++) {
+    if ((x[i] || 0) > (y[i] || 0)) return true
+    if ((x[i] || 0) < (y[i] || 0)) return false
+  }
+  return false
+}
+
+// コマンドを動かして終わるまで待つ（失敗したらエラー）
+function command(cmd, args, folder) {
+  return new Promise((ok, ng) => {
+    const p = spawn(cmd, args, { cwd: folder, env: process.env })
+    let err = ''
+    p.stderr.on('data', (d) => (err += d))
+    p.on('error', () => ng(new Error(`${cmd} が見つからないよ`)))
+    p.on('close', (code) => (code === 0 ? ok() : ng(new Error(err.trim() || `${cmd} が失敗したよ`))))
+  })
+}
+
+ipcMain.handle('version', () => myVersion)
+
+ipcMain.handle('check-update', async () => {
+  if (!settings.github || !settings.github.includes('/')) {
+    return { error: '⚙️ 設定でGitHubのリポジトリを入れてね' }
+  }
+  try {
+    const res = await fetch(`https://api.github.com/repos/${settings.github}/releases/latest`, {
+      headers: { 'User-Agent': 'ai-team' },
+    })
+    if (res.status === 404) return { error: 'GitHubにまだリリースがないみたい' }
+    if (!res.ok) return { error: `確認できなかったよ（${res.status}）` }
+    const r = await res.json()
+    return {
+      now: myVersion,
+      latest: r.tag_name.replace(/^v/, ''),
+      tag: r.tag_name,
+      notes: r.body || '（説明なし）',
+      url: r.html_url,
+      hasNew: isNewer(r.tag_name, myVersion),
+    }
+  } catch {
+    return { error: 'ネットにつながらないみたい' }
+  }
+})
+
+ipcMain.handle('do-update', async (e, tag) => {
+  const show = (text) => say('boss', 'update', text)
+  const appDir = __dirname
+  try {
+    if (fs.existsSync(path.join(appDir, '.git'))) {
+      // git clone したフォルダなら git pull
+      show('GitHubから最新版を取ってきてる…（git pull）')
+      await command('git', ['pull'], appDir)
+    } else {
+      // zipで入れた場合は、リリースのファイルを上書き
+      show('ダウンロード中…')
+      const res = await fetch(`https://codeload.github.com/${settings.github}/tar.gz/refs/tags/${tag}`)
+      if (!res.ok) throw new Error(`ダウンロードできなかったよ（${res.status}）`)
+      const file = path.join(os.tmpdir(), 'ai-team-update.tar.gz')
+      fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()))
+      show('ファイルを入れ替え中…')
+      await command('tar', ['-xzf', file, '--strip-components=1', '-C', appDir])
+      fs.unlinkSync(file)
+    }
+    show('部品をインストール中…（npm install）')
+    await command('npm', ['install'], appDir)
+    await command('node', ['node_modules/electron/install.js'], appDir)
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: err.message }
+  }
+})
+
+ipcMain.handle('restart', () => {
+  app.relaunch()
+  app.exit(0)
+})
+
+ipcMain.handle('open-url', (e, url) => shell.openExternal(url))

@@ -1,0 +1,26 @@
+const { contextBridge, ipcRenderer } = require('electron')
+
+const ask = (name) => (...args) => ipcRenderer.invoke(name, ...args)
+
+contextBridge.exposeInMainWorld('api', {
+  onMessage: (fn) => ipcRenderer.on('ai', (e, msg) => fn(msg)),
+
+  // 開発
+  pickFolder: ask('pick-folder'),
+  start: ask('start'),
+  stop: ask('stop'),
+
+  // 設定とアカウント
+  getSettings: ask('get-settings'),
+  saveSettings: ask('save-settings'),
+  checkAccount: ask('check-account'),
+  testAccount: ask('test-account'),
+  openTerminal: ask('open-terminal'),
+
+  // アップデート
+  version: ask('version'),
+  checkUpdate: ask('check-update'),
+  doUpdate: ask('do-update'),
+  restart: ask('restart'),
+  openUrl: ask('open-url'),
+})

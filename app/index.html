@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>AI Team</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../node_modules/three/build/three.module.js",
+        "three/addons/": "../node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="logo">AI Team<span>開発オフィス</span></div>
+    <button id="folderBtn" class="ghost">📁 開発フォルダを選ぶ</button>
+    <div id="folderPath" class="path">まだ選ばれていません</div>
+    <button id="verBtn" class="ver">v-</button>
+    <button id="setBtn" class="ghost icon-btn" title="設定">⚙️</button>
+  </header>
+
+  <!-- 設定の小窓 -->
+  <div id="setBox" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="set-head">
+        <h2>設定</h2>
+        <div class="tabs">
+          <button class="tab on" data-tab="account">アカウント</button>
+          <button class="tab" data-tab="work">動き方</button>
+        </div>
+      </div>
+
+      <!-- アカウント -->
+      <div id="tab-account" class="tab-page">
+        <p class="hint">それぞれのAIにログインしてね。ログインはターミナルが開いて、ブラウザで進むよ。</p>
+        <div id="accounts"></div>
+        <button id="recheckBtn" class="ghost small">🔄 もう一回チェック</button>
+      </div>
+
+      <!-- 動き方 -->
+      <div id="tab-work" class="tab-page hidden">
+        <div class="form">
+          <h3><span class="dot" style="--c:#d97757"></span>Claude（実装）</h3>
+          <label>ファイル操作
+            <select data-key="claudeMode">
+              <option value="acceptEdits">ファイル編集だけOK（おすすめ）</option>
+              <option value="bypassPermissions">なんでもOK（コマンドも実行）</option>
+              <option value="plan">計画だけ（編集しない）</option>
+            </select>
+          </label>
+          <label>モデル <input data-key="claudeModel" placeholder="空欄でいつもの（例: opus, sonnet）"></label>
+
+          <h3><span class="dot" style="--c:#10a37f"></span>Codex（コードレビュー）</h3>
+          <label>ファイル操作
+            <select data-key="codexSandbox">
+              <option value="read-only">読むだけ（おすすめ）</option>
+              <option value="workspace-write">フォルダ内なら書いてOK</option>
+            </select>
+          </label>
+          <label>モデル <input data-key="codexModel" placeholder="空欄でいつもの"></label>
+
+          <h3><span class="dot" style="--c:#5b8cff"></span>Gemini（画面チェック）</h3>
+          <label>モード
+            <select data-key="geminiMode">
+              <option value="plan">考えるだけ（おすすめ）</option>
+              <option value="default">ふつう</option>
+            </select>
+          </label>
+          <label>モデル <input data-key="geminiModel" placeholder="空欄でいつもの"></label>
+
+          <h3>全体</h3>
+          <label>1人あたりの制限時間（分） <input data-key="timeLimit" type="number" min="1" max="120"></label>
+          <label>修正の上限（はじめの値） <input data-key="maxFix" type="number" min="0" max="3"></label>
+          <label>アップデートを確認するGitHub <input data-key="github" placeholder="ユーザー名/リポジトリ名"></label>
+        </div>
+        <div class="up-msg" id="saveMsg"></div>
+      </div>
+
+      <div class="modal-btns">
+        <button id="setClose" class="ghost">閉じる</button>
+        <button id="setSave" class="main hidden">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- アップデートの小窓 -->
+  <div id="upBox" class="modal hidden">
+    <div class="modal-card">
+      <h2 id="upTitle">アップデート</h2>
+      <div id="upVersions" class="versions"></div>
+      <pre id="upNotes" class="notes"></pre>
+      <div id="upMsg" class="up-msg"></div>
+      <div class="modal-btns">
+        <button id="upLink" class="ghost">GitHubで見る</button>
+        <button id="upClose" class="ghost">閉じる</button>
+        <button id="upGo" class="main">更新する</button>
+      </div>
+    </div>
+  </div>
+
+  <main>
+    <section class="stage">
+      <!-- 進行度 -->
+      <ol id="steps" class="steps">
+        <li data-step="ask">依頼</li>
+        <li data-step="build">実装</li>
+        <li data-step="review">レビュー</li>
+        <li data-step="fix">修正</li>
+        <li data-step="finish">完了</li>
+      </ol>
+      <div id="office" class="office"></div>
+      <div id="tags" class="tags"></div>
+      <div id="status" class="status">依頼を入力してスタートしてね</div>
+    </section>
+
+    <aside id="cards" class="cards"></aside>
+  </main>
+
+  <footer>
+    <textarea id="request" placeholder="何を作りたい？何を直したい？日本語でOK（⌘+Enterで送信）"></textarea>
+    <div class="options">
+      <label>確認するページ
+        <input id="page" placeholder="空欄なら index.html（例: http://localhost:5173）">
+      </label>
+      <label>修正の上限
+        <select id="maxFix">
+          <option value="0">0回</option>
+          <option value="1">1回</option>
+          <option value="2" selected>2回</option>
+          <option value="3">3回</option>
+        </select>
+      </label>
+      <button id="startBtn" class="main">スタート</button>
+      <button id="stopBtn" class="ghost" disabled>停止</button>
+    </div>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
