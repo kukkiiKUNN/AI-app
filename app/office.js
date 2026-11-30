@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { makeCharacter, disposeCharacter } from './characters.js'
+import { makeTheme } from './themes.js'
 
 const SEATS = {
   review: { job: 'コードレビュー', x: -3.5, z: 0.5 },
@@ -133,34 +134,39 @@ export class Office {
     const floor = box(15, 0.24, 9, mat(0x292b36, { roughness: 0.9 }))
     floor.position.set(0, -0.12, 0.2)
     s.add(floor)
+    this.floor = floor
+    // コード開発（夜のオフィス）だけの飾り。ほかの種類では隠す
+    const d = this.officeDecor = new THREE.Group()
+    s.add(d)
 
     // 奥のかべと夜景の窓
     const wall = box(15, 4.9, 0.3, mat(0x232938))
     wall.position.set(0, 2.45, -4.2)
     s.add(wall)
+    this.wall = wall
     const sill = box(14.9, 0.16, 0.28, mat(0x987359))
     sill.position.set(0, 1.25, -3.99)
-    s.add(sill)
+    d.add(sill)
     for (let i = 0; i < 6; i++) {
       const win = new THREE.Mesh(
         new THREE.PlaneGeometry(2.25, 3.1),
         new THREE.MeshBasicMaterial({ color: 0x23365c })
       )
       win.position.set(-6.05 + i * 2.42, 2.88, -4.04)
-      s.add(win)
+      d.add(win)
       // オフィスの奥に見える街と窓の明かり
       for (let k = 0; k < 3; k++) {
         const height = 0.7 + ((i * 3 + k * 2) % 7) * 0.24
         const x = win.position.x - 0.77 + k * 0.72
         const building = box(0.61, height, 0.01, new THREE.MeshBasicMaterial({ color: 0x142139 }))
         building.position.set(x, 1.33 + height / 2, -4.025)
-        s.add(building)
+        d.add(building)
         const windows = new THREE.Mesh(
           new THREE.PlaneGeometry(0.26, 0.055),
           new THREE.MeshBasicMaterial({ color: (i + k) % 3 ? 0xe5af7d : 0x94b7e2 })
         )
         windows.position.set(x, 1.33 + height * 0.74, -4.013)
-        s.add(windows)
+        d.add(windows)
       }
     }
 
@@ -169,13 +175,13 @@ export class Office {
       const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.28, 0.6, 20), mat(0xe8e2d6))
       pot.position.set(x, 0.3, -2.8)
       pot.castShadow = true
-      s.add(pot)
+      d.add(pot)
       for (let i = 0; i < 5; i++) {
         const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), mat(0x2f7a4a))
         leaf.scale.set(0.6, 1.3, 0.6)
         leaf.position.set(x + Math.cos(i * 1.3) * 0.25, 1.1 + i * 0.12, -2.8 + Math.sin(i * 1.3) * 0.25)
         leaf.castShadow = true
-        s.add(leaf)
+        d.add(leaf)
       }
     }
 
@@ -196,7 +202,7 @@ export class Office {
     const leg = box(0.38, 0.25, 0.36, wood)
     leg.position.set(0, 0.125, 0.78)
     group.add(base, back, table, leg)
-    this.scene.add(group)
+    this.officeDecor.add(group)
 
     for (const x of [-3.5, 0, 3.5]) {
       const light = new THREE.Mesh(
@@ -206,7 +212,7 @@ export class Office {
       light.position.set(x, 4.35, -1.25)
       const cable = box(0.025, 0.38, 0.025, mat(0x60544d))
       cable.position.set(x, 4.61, -1.25)
-      this.scene.add(light, cable)
+      this.officeDecor.add(light, cable)
     }
   }
 
@@ -326,7 +332,7 @@ export class Office {
     g.fillText(w.info.name, 40, 100)
     g.fillStyle = '#9aa0b4'
     g.font = '32px -apple-system, "Hiragino Sans", sans-serif'
-    g.fillText((w.soloJob || SEATS[w.role].job) + ' 担当', 40, 150)
+    g.fillText((w.soloJob || this.jobs?.[w.role] || SEATS[w.role].job) + ' 担当', 40, 150)
 
     g.fillStyle = w.state === 'error' ? '#ff6b6b' : c
     g.font = 'bold 36px -apple-system, "Hiragino Sans", sans-serif'
@@ -366,6 +372,29 @@ export class Office {
     if (changed && this.helpers) this.setTeam(this.team)
   }
 
+  // ----- プロジェクトの種類で、部屋の背景を変える -----
+  // dev = 夜のオフィス / security = 管制室 / research = 図書館 / writing = 編集部 / data = 研究室
+  setKind(kind, jobs) {
+    this.jobs = jobs || null
+    for (const w of Object.values(this.workers)) { this.drawBoard(w); this.nameButton(w) }
+    if (this.kind === kind) return
+    this.kind = kind
+    if (this.theme) {
+      this.scene.remove(this.theme.group)
+      this.theme.group.traverse((part) => {
+        if (part.isMesh || part.isPoints) { part.geometry.dispose(); part.material.dispose?.() }
+      })
+    }
+    this.theme = makeTheme(kind)
+    this.officeDecor.visible = !this.theme
+    const look = this.theme || { bg: 0x0f1626, floor: 0x292b36, wall: 0x232938 }
+    this.scene.background = new THREE.Color(look.bg)
+    this.scene.fog.color.setHex(look.bg)
+    this.floor.material.color.setHex(look.floor)
+    this.wall.material.color.setHex(look.wall)
+    if (this.theme) this.scene.add(this.theme.group)
+  }
+
   // ----- サブ社員（見た目だけ） -----
   // team = { claude: 2, codex: 1, gemini: 1 } みたいな人数
   setTeam(team) {
@@ -385,7 +414,7 @@ export class Office {
       const here = present.includes(who)
       w.group.visible = here
       w.tag.classList.toggle('gone', !here)
-      w.soloJob = present.length === 1 && here ? '実装・レビュー・画面' : ''
+      w.soloJob = present.length === 1 && here ? '全部' : ''
       if (w.canvas) this.drawBoard(w)
     }
     for (const who in PEOPLE) {
@@ -498,7 +527,7 @@ export class Office {
   }
 
   nameButton(w) {
-    w.button.setAttribute('aria-label', `${w.info.name}、${SEATS[w.role].job}、${STATE_TEXT[w.state]}。状態とログを開く`)
+    w.button.setAttribute('aria-label', `${w.info.name}、${this.jobs?.[w.role] || SEATS[w.role].job}、${STATE_TEXT[w.state]}。状態とログを開く`)
   }
 
   setSelected(who) {
@@ -556,6 +585,7 @@ export class Office {
     this.camera.updateMatrixWorld()
 
     for (const who in this.workers) this.animate(this.workers[who], t)
+    this.theme?.update(t, Object.values(this.workers).some((w) => w.state === 'work'))
     for (const h of this.helpers) {
       // しばらく何もなければ休けい
       if (h.state === 'work' && t > h.until) { h.state = 'idle'; h.doing = '' }

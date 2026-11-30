@@ -4,7 +4,7 @@ const { randomUUID } = require('crypto')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
-const { pathToFileURL } = require('url')
+const { pathToFileURL, fileURLToPath } = require('url')
 const settings = require('./settings')
 const myVersion = require('./package.json').version
 
@@ -60,8 +60,7 @@ if (!styles.includes(settings.characterStyle)) settings.characterStyle = 'mini'
 // 設定画面で変えられるもの
 const EDIT_KEYS = ['claudeMode', 'claudeModel', 'claudeEffort', 'codexSandbox', 'codexModel', 'codexEffort',
   'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github', 'fixMode', 'fixMailFrom', 'fixMailTo',
-  'claudePath', 'codexPath', 'agyPath', 'claudeLevel', 'codexLevel', 'geminiLevel', ...Object.keys(defaultRoles), 'characterStyle',
-  'claudeLink', 'codexLink', 'geminiLink']
+  'claudePath', 'codexPath', 'agyPath', 'claudeLevel', 'codexLevel', 'geminiLevel', ...Object.keys(defaultRoles), 'characterStyle']
 
 // ===== PATH =====
 // アイコンから起動すると PATH が少ないので、CLIや node がありそうな場所を足す
@@ -528,31 +527,21 @@ function teamPlan(roles, team) {
   return { roles: plan, skip }
 }
 
-// 連携していないAIは、どのプロジェクトでも 0人（使わない）あつかい
-function isLinked(who) {
-  return settings[who + 'Link'] !== 'off'
-}
-function linkedTeam(team) {
-  const out = { ...team }
-  for (const who of agents) if (!isLinked(who)) out[who] = 0
-  return out
-}
+// プロジェクトの種類（作るときに決める）
+const KINDS = ['dev', 'security', 'research', 'writing', 'data']
+const kindOf = (folder) => (KINDS.includes(projectSets[folder]?.kind) ? projectSets[folder].kind : 'dev')
 
 ipcMain.handle('get-project-settings', (e, folder) => {
   const s = projectSets[folder] || {}
-  return { ...s, team: linkedTeam(cleanTeam(s.team)) }
+  return { ...s, team: cleanTeam(s.team), kind: kindOf(folder) }
 })
 
 ipcMain.handle('save-project-settings', (e, folder, values) => {
   if (!validFolder(folder) || !values || typeof values !== 'object') return false
   const save = { team: cleanTeam(values.team) }
-  const old = projectSets[folder] || {}
-  // 連携していないAIは画面に出ないので、前の人数・モデルをそのまま残す
-  for (const who of agents) {
-    if (isLinked(who)) continue
-    if (old.team?.[who] !== undefined) save.team[who] = old.team[who]
-    for (const key of MODEL_KEYS) if (key.startsWith(who) && old[key] !== undefined) save[key] = old[key]
-  }
+  // 種類は作るときだけ決められる
+  const oldKind = projectSets[folder]?.kind
+  save.kind = projectSets[folder] ? (KINDS.includes(oldKind) ? oldKind : 'dev') : (KINDS.includes(values.kind) ? values.kind : 'dev')
   // 0人（使わない）にできるのは作るときだけ。あとから 0人⇔1人以上 は変えられない
   const before = projectSets[folder]?.team
   if (before) {
@@ -874,8 +863,9 @@ ipcMain.handle('set-badge', (e, n) => {
 })
 
 // ===== Claude =====
-async function askClaude(folder, prompt, again, edit = null, resume = '') {
+async function askClaude(folder, prompt, again, edit = null, resume = '', web = false) {
   const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...claudeArgs(edit)]
+  if (web) args.push('--allowedTools', 'WebSearch,WebFetch')   // 調べもの：ネット検索は聞かずにOK
   if (opt('claudeModel')) args.push('--model', opt('claudeModel'))
   if (opt('claudeEffort')) args.push('--effort', opt('claudeEffort'))
   // 修正のときは、実装したときの会話の続きにする（会話IDがなければフォルダの最新の会話）
@@ -916,9 +906,10 @@ async function askClaude(folder, prompt, again, edit = null, resume = '') {
 }
 
 // ===== Codex =====
-async function askCodex(folder, prompt, shot, edit = null) {
+async function askCodex(folder, prompt, shot, edit = null, web = false) {
   const outFile = path.join(os.tmpdir(), `ai-team-codex-${randomUUID()}.txt`)
   const args = ['exec', '--json', '--sandbox', codexSandbox(edit), '--skip-git-repo-check', '-o', outFile]
+  if (web) args.push('-c', 'web_search="live"')   // 調べもの：最新のネット検索
   if (opt('codexModel')) args.push('--model', opt('codexModel'))
   if (opt('codexEffort')) args.push('-c', `model_reasoning_effort="${opt('codexEffort')}"`)
   if (shot) args.push('--image', path.resolve(folder, shot), '--')
@@ -1030,13 +1021,21 @@ function findSite(folder, page) {
 
 function siteOf(folder, page) {
   if (typeof folder !== 'string' || !validFolder(folder) || typeof page !== 'string') return null
+  // コード開発以外は、成果物のファイル
+  const out = outputOf(kindOf(folder))
+  if (out) {
+    const file = path.join(folder, out)
+    return fs.existsSync(file) ? pathToFileURL(file).href : null
+  }
   try { return findSite(folder, page) } catch { return null }
 }
 ipcMain.handle('find-site', (e, folder, page = '') => siteOf(folder, page))
 ipcMain.handle('open-site', async (e, folder, page = '') => {
   const url = siteOf(folder, page)
   if (!url) return false
-  await shell.openExternal(url)   // いつものブラウザで開く
+  // .html はブラウザ、.md などはいつものアプリで開く
+  if (/^file:/.test(url) && !/\.html?$/i.test(url)) return (await shell.openPath(fileURLToPath(url))) === ''
+  await shell.openExternal(url)
   return true
 })
 
@@ -1225,7 +1224,7 @@ ipcMain.handle('stop', () => {
 
 ipcMain.handle('start', async (e, payload) => {
   if (active) return { ok: false, error: 'ほかの作業が終わってからスタートしてね' }
-  const { folder, request, page = '', maxFix = settings.maxFix, agent } = payload || {}
+  const { folder, request, page = '', maxFix = settings.maxFix, agent, asDev = false } = payload || {}
   try {
     if (!validFolder(folder) || !fs.statSync(folder).isDirectory()) throw new Error()
   } catch {
@@ -1237,19 +1236,16 @@ ipcMain.handle('start', async (e, payload) => {
     return { ok: false, error: '依頼の内容や設定を確認してね' }
   }
 
-  const team = linkedTeam(cleanTeam(projectSets[folder]?.team))
-  if (agent && !isLinked(agent)) {
-    return { ok: false, error: `${agentNames[agent]}は連携していないよ。設定 → AIの連携 でオンにしてね` }
-  }
+  const team = cleanTeam(projectSets[folder]?.team)
   if (agent && team[agent] === 0) {
     return { ok: false, error: `${agentNames[agent]}はこのプロジェクトでは使わない設定だよ` }
   }
-  if (agents.every((who) => team[who] === 0)) {
-    return { ok: false, error: 'このプロジェクトで使うAIが、どれも連携していないよ。設定 → AIの連携 でオンにしてね' }
-  }
+  // 脆弱性チェックの報告書から「直す」ときだけ、コード開発の流れで動かす
+  const kind = asDev === true ? 'dev' : kindOf(folder)
 
   active = true
   activeFolder = folder
+  activeKind = kind
   stopped = false
   keepAwake(true)
   // このプロジェクトだけのモデル・使用量
@@ -1264,7 +1260,7 @@ ipcMain.handle('start', async (e, payload) => {
     const roles = plan.roles
     if (!agent) say('boss', 'roles', { ...roles, skip: plan.skip, solo: plan.solo || null })
     step = agent ? await runSingle(agent, folder, request, page, plan.solo || roles.visualAgent)
-      : await runTeam(folder, request, page, maxFix, roles, plan.skip, plan.solo)
+      : await runTeam(folder, request, page, maxFix, roles, plan.skip, plan.solo, kind)
   } catch (e) {
     if (!stopped) {
       if (agent) showFail(agent, e.message)
@@ -1285,23 +1281,37 @@ ipcMain.handle('start', async (e, payload) => {
   return { ok: step === 'single-finish' || step === 'finish' || step === 'half', step }
 })
 
+let activeKind = 'dev'
+
+// 3Dの社員の上に出す「今やってること」（種類ごと）
 const workText = {
-  single: '個別の指示を進めてる…',
-  build: 'コードを作ってる…',
-  review: 'コードを読んでる…',
-  visual: '画面を見てる…',
-  fix: '指摘を直してる…',
+  dev: { build: 'コードを作ってる…', review: 'コードを読んでる…', visual: '画面を見てる…', fix: '指摘を直してる…' },
+  security: { build: '危ないところを探してる…', review: '本当に危ないか確かめてる…', visual: 'ライブラリと設定を見てる…', fix: '報告書を直してる…' },
+  research: { build: '調べてまとめてる…', review: '事実を確かめてる…', visual: '足りない情報を探してる…', fix: 'まとめを直してる…' },
+  writing: { build: '文章を書いてる…', review: '中身と流れを読んでる…', visual: '読みやすさを見てる…', fix: '書き直してる…' },
+  data: { build: 'データを分析してる…', review: '計算を確かめてる…', visual: 'グラフの見せ方を見てる…', fix: '分析を直してる…' },
+}
+
+// 種類ごとの権限。作る担当がファイルを書けるか、ネットで調べてよいか
+const KIND_RULES = {
+  dev: { makerEdit: true },
+  security: { makerEdit: false },             // 報告書はアプリが保存する。AIは読むだけ
+  research: { makerEdit: false, web: true },  // 調べものは、ネット検索を自動でOK
+  writing: { makerEdit: true },
+  data: { makerEdit: true },
 }
 
 function askAgent(agent, folder, prompt, work, shot, resume = '') {
   if (stopped) return { ok: false }
   say(agent, 'state', 'work')
-  say(agent, 'doing', workText[work])
+  say(agent, 'doing', work === 'single' ? '個別の指示を進めてる…' : workText[activeKind][work])
   etaSent.delete(agent)   // 新しい作業なので、完了予定をもう一回聞く
   // 担当に合わせて権限を切り替える
-  const edit = work === 'build' || work === 'fix' ? true : work === 'single' ? null : false
-  if (agent === 'claude') return askClaude(folder, prompt, work === 'fix', edit, resume)
-  if (agent === 'codex') return askCodex(folder, prompt, shot, edit)
+  const rule = KIND_RULES[activeKind]
+  const edit = work === 'build' || work === 'fix' ? rule.makerEdit : work === 'single' ? null : false
+  const web = work !== 'single' && Boolean(rule.web)
+  if (agent === 'claude') return askClaude(folder, prompt, work === 'fix', edit, resume, web)
+  if (agent === 'codex') return askCodex(folder, prompt, shot, edit, web)
   return askGemini(folder, prompt, edit)
 }
 
@@ -1315,34 +1325,68 @@ async function runSingle(agent, folder, request, page, visualAgent) {
   return result.ok ? 'single-finish' : 'error'
 }
 
-async function runTeam(folder, request, page, maxFix, roles, skip = [], solo = null) {
+// 種類ごとの指示文（コード開発は、my-settings.js で変えた指示文も使えるように settings から）
+function promptsOf(kind) {
+  if (kind !== 'dev') return settings.kinds[kind]
+  return {
+    make: (request) => settings.claudePrompt(request),
+    check: (request, report, maker) => settings.codexPrompt(request, report, maker),
+    look: (request, report, maker, shot, agent) => settings.geminiPrompt(request, report, shot, maker, agent),
+    fix: (...a) => settings.fixPrompt(...a),
+  }
+}
+
+// 成果物の場所（コード開発はなし）
+function outputOf(kind) {
+  return settings.outputs?.[kind] || ''
+}
+
+// 脆弱性チェックと調べものは、作る担当の返事をそのまま報告書としてアプリが保存する
+function saveOutput(kind, folder, text) {
+  if (kind !== 'security' && kind !== 'research') return
+  const file = path.join(folder, outputOf(kind))
+  const body = String(text || '').replace(/^\s*完了予定[^\n]*\n+/, '').trim()
+  if (!body) return
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, body + '\n')
+  say('boss', 'output', outputOf(kind))
+}
+
+async function runTeam(folder, request, page, maxFix, roles, skip = [], solo = null, kind = 'dev') {
   const fixMode = settings.fixMode
+  const P = promptsOf(kind)
+  const out = outputOf(kind)
+  if (out) fs.mkdirSync(path.join(folder, path.dirname(out)), { recursive: true })
   let { buildAgent, reviewAgent, visualAgent } = roles
   // 1人だけのときは、全部同じAIがやる
   if (solo) buildAgent = reviewAgent = visualAgent = solo
   const useReview = !skip.includes('reviewAgent')   // 0人のAIの担当は飛ばす
   const useVisual = !skip.includes('visualAgent')
   const skipped = { ok: true, text: '', skipped: true }
+  // 画面のスクショ：コード開発は作ったサイト、データ分析は結果のページ
+  const shotOf = (who) => kind === 'dev' ? takeShot(folder, page, who)
+    : kind === 'data' ? takeShot(folder, out, who) : Promise.resolve(null)
 
-  // 1. 実装
+  // 1. 作る（実装・調査・執筆・分析）
   say('boss', 'step', 'build')
   const builder = agentNames[buildAgent]
-  let build = await askAgent(buildAgent, folder, settings.claudePrompt(request), 'build')
+  let build = await askAgent(buildAgent, folder, P.make(request, out), 'build')
   if (stopped) return 'stop'
   if (!build.ok) return 'error'
-  let buildSession = build.session || ''   // Claude の実装の会話ID
-  // レビューする人がいなければ、実装したら完了
+  saveOutput(kind, folder, build.text)
+  let buildSession = build.session || ''   // Claude の会話ID
+  // 確かめる人がいなければ、作ったら完了
   if (!useReview && !useVisual) return 'finish'
 
   for (let round = 0; round <= maxFix; round++) {
-    // 2. コードと画面を同時にレビュー
+    // 2. 2人で同時に確かめる
     say('boss', 'step', 'review')
     say(buildAgent, 'state', 'wait')
     const codeCheck = () => useReview
-      ? askAgent(reviewAgent, folder, settings.codexPrompt(request, build.text, builder), 'review') : skipped
+      ? askAgent(reviewAgent, folder, P.check(request, build.text, builder, out), 'review') : skipped
     const screenCheck = () => useVisual
-      ? takeShot(folder, page, visualAgent).then((shot) => askAgent(visualAgent, folder,
-        settings.geminiPrompt(request, build.text, shot, builder, visualAgent), 'visual', shot)) : skipped
+      ? shotOf(visualAgent).then((shot) => askAgent(visualAgent, folder,
+        P.look(request, build.text, builder, shot, visualAgent, out), 'visual', shot)) : skipped
     let codeRun
     let screenRun
     if (solo) {
@@ -1380,16 +1424,17 @@ async function runTeam(folder, request, page, maxFix, roles, skip = [], solo = n
       if (!allowed) return 'fix-declined'
     }
 
-    // 3. 実装担当が修正
+    // 3. 作る担当が直す
     say('boss', 'step', 'fix')
     say('boss', 'round', round + 1)
     const said = (r) => (r.skipped ? '（今回はこの担当なし）' : r.text || '（失敗）')
-    const prompt = settings.fixPrompt(request, said(review), said(visual),
-      agentNames[reviewAgent], agentNames[visualAgent], build.text)
+    const prompt = P.fix(request, said(review), said(visual),
+      agentNames[reviewAgent], agentNames[visualAgent], build.text, out)
     build = await askAgent(buildAgent, folder, prompt, 'fix', null, build.session || buildSession)
     if (build.session) buildSession = build.session
     if (stopped) return 'stop'
     if (!build.ok) return 'error'
+    saveOutput(kind, folder, build.text)
   }
 }
 
@@ -1430,10 +1475,6 @@ ipcMain.handle('save-settings', (e, values) => {
   }
   if (!validRoles(teamRoles(next))) throw new Error('3つの担当にそれぞれ別のAIを選んでね')
   if (!styles.includes(next.characterStyle)) throw new Error('キャラクターの見た目を選び直してね')
-  for (const who of agents) {
-    if (!['on', 'off'].includes(next[who + 'Link'] ?? 'on')) throw new Error('連携の設定がおかしいよ')
-  }
-  if (agents.every((who) => next[who + 'Link'] === 'off')) throw new Error('1つは連携しておいてね')
   writeJson(saveFile, save)
   savedSettings = save
   Object.assign(settings, save)

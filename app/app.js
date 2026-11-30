@@ -1,6 +1,7 @@
 import { Office, PEOPLE } from './office.js'
 import { makeProjectProgress, renderProjectProgress } from './project-progress.js'
 import { setSideMenu } from './side-menu.js'
+import { KINDS, kindOf } from './kinds.js'
 
 const $ = (id) => document.getElementById(id)
 const AGENTS = ['claude', 'codex', 'gemini']
@@ -92,14 +93,15 @@ function inTeam(project, who) {
 function statusText(project) {
   const team = projectRoles(project)
   const builder = PEOPLE[team.build].name
-  if (project.step === 'build') return builder + 'が実装しています'
+  const k = kindOf(project)
+  if (project.step === 'build') return `${builder}が${k.steps.build}しています`
   if (project.step === 'review') {
-    if (soloOf(project)) return PEOPLE[soloOf(project)].name + 'がレビューと画面チェックをしています'
+    if (soloOf(project)) return `${PEOPLE[soloOf(project)].name}が${k.jobs.review}と${k.jobs.visual}をしています`
     const skip = skipRoles(project)
     const names = ['review', 'visual'].filter((r) => !skip.includes(r)).map((r) => PEOPLE[team[r]].name)
-    return names.join('と') + 'がレビューしています'
+    return names.join('と') + (project.kind && project.kind !== 'dev' ? 'が確かめています' : 'がレビューしています')
   }
-  if (project.step === 'fix') return builder + 'が指摘を直しています'
+  if (project.step === 'fix') return project.kind && project.kind !== 'dev' ? `${builder}が指摘を取り入れて直しています` : builder + 'が指摘を直しています'
   const name = PEOPLE[project.agent]?.name
   if (project.step === 'single') return name + 'が個別の依頼に対応しています'
   if (project.step === 'single-finish') return name + 'への個別依頼が完了したよ'
@@ -146,6 +148,7 @@ function addProject(folder) {
   entry.innerHTML = `
     <div class="project-icon" aria-hidden="true"></div>
     <div class="project-info">
+      <span class="project-kind"></span>
       <h2></h2>
       <p class="project-path"></p>
     </div>
@@ -205,14 +208,34 @@ function addProject(folder) {
   project.team = { claude: 1, codex: 1, gemini: 1 }
   window.api.getProjectSettings(folder).then((s) => {
     project.team = s.team
+    project.kind = s.kind
     renderProjectTeam(project)
-    if (project === current) office?.setTeam(s.team)
+    renderKind(project)
+    if (project === current) { office?.setTeam(s.team); applyKind(project) }
   }).catch(() => {})
   projects.set(folder, project)
   renderProjectTeam(project)
   $('projectList').append(entry)
   renderSummary(project)
   return project
+}
+
+// プロジェクトの種類（カードの小さな札と、開いているときの画面）
+function renderKind(project) {
+  const k = kindOf(project)
+  project.entry.querySelector('.project-kind').textContent = `${k.icon} ${k.name}`
+  renderSummary(project)
+}
+
+function applyKind(project) {
+  if (project !== current) return
+  const k = kindOf(project)
+  office?.setKind(project.kind || 'dev', k.jobs)
+  $('request').placeholder = `${k.ask}（⌘+Enterで送信）`
+  for (const li of document.querySelectorAll('#steps li')) if (k.steps[li.dataset.step]) li.textContent = k.steps[li.dataset.step]
+  // 確認するページはコード開発だけ
+  $('page').closest('label').classList.toggle('hidden', (project.kind || 'dev') !== 'dev')
+  renderSite(project)
 }
 
 function renderProjectTeam(project) {
@@ -274,6 +297,7 @@ function openProject(project) {
   }
   renderAppearance()
   office?.setTeam(project.team)
+  applyKind(project)
   $('teamBtn').classList.remove('hidden')
   for (const who of AGENTS) {
     const feed = cards[who].feed
@@ -383,9 +407,10 @@ function renderAgent(who) {
   c.tab.dataset.state = person.state
   c.chip.textContent = STATE_TEXT[person.state]
   const role = Object.keys(ROLE_KEYS).find((role) => projectRoles(current)[role] === who)
-  c.job.textContent = soloOf(current) === who ? '実装・レビュー・画面チェック 担当'
+  const jobs = kindOf(current).jobs
+  c.job.textContent = soloOf(current) === who ? `${jobs.build}・${jobs.review}・${jobs.visual} 担当`
     : !inTeam(current, who) ? 'このプロジェクトでは使わない'
-    : skipRoles(current).includes(role) ? '担当なし' : ROLE_LABELS[role] + ' 担当'
+    : skipRoles(current).includes(role) ? '担当なし' : (jobs[role] || ROLE_LABELS[role]) + ' 担当'
   c.tab.classList.toggle('hidden', !inTeam(current, who))
   c.doing.textContent = person.state === 'work' || person.state === 'error' ? person.doing : ''
   c.eta.textContent = person.state === 'work' && person.eta ? etaText(person.eta) : ''
@@ -458,6 +483,7 @@ window.api.onMessage(({ who, type, data }) => {
   const project = active
   if (!project) return
   if (who === 'boss') {
+    if (type === 'output') return renderSite(project, true)   // 報告書やまとめができた
     if (type === 'roles') {
       project.runRoles = readRoles(data)
       project.runSkip = (data.skip || []).map((key) => key.replace('Agent', ''))
@@ -513,7 +539,7 @@ window.api.onMessage(({ who, type, data }) => {
   if (project === current && ['state', 'doing', 'verdict', 'fail', 'eta'].includes(type)) renderAgent(who)
 })
 
-async function start(agent = null) {
+async function start(agent = null, asDev = false) {
   const project = current
   if (!project || active) return
   const input = $(agent ? 'agentRequest' : 'request')
@@ -547,7 +573,7 @@ async function start(agent = null) {
   try {
     const result = await window.api.start({
       folder: project.folder, request, agent: agent ?? undefined,
-      page: $('page').value, maxFix: Number($('maxFix').value),
+      page: $('page').value, maxFix: Number($('maxFix').value), asDev,
     })
     if (result?.step) await finished
     if (result?.error && (!result.step || !agent)) throw new Error(result.error)
@@ -775,20 +801,35 @@ $('setSearch').oninput = () => {
 }
 
 // ===== AIの連携（プラグインの一覧みたいに） =====
-// 行は index.html にある。連携中のAIは上、連携していないAIは下に並べる
-let linked = { claude: true, codex: true, gemini: true }
+// 行は index.html にある。ログインしていて使えるAIは上、まだ使えないAIは下に並べる
+// aiReady: true = 使える / false = まだ使えない / null = 確認中
+const aiReady = { claude: null, codex: null, gemini: null }
 
 function sortAi() {
   for (const who of ['claude', 'codex', 'gemini']) {
     const item = $('acc-' + who)
-    const on = linked[who]
-    ;(on ? $('aiOn') : $('aiOff')).append(item)
-    item.querySelector('[data-link]').checked = on
-    item.classList.toggle('off', !on)
+    ;(aiReady[who] === false ? $('aiOff') : $('aiOn')).append(item)
+    item.classList.toggle('off', aiReady[who] === false)
   }
-  const anyOff = Object.values(linked).some((on) => !on)
-  $('aiOnEmpty').classList.toggle('hidden', Object.values(linked).some(Boolean))
-  $('aiOffHead').classList.toggle('hidden', !anyOff)
+  const ready = Object.values(aiReady)
+  $('aiOnEmpty').classList.toggle('hidden', ready.some((v) => v !== false))
+  $('aiOffHead').classList.toggle('hidden', !ready.some((v) => v === false))
+  renderProjAi()   // プロジェクトを作る小窓が開いていたら、そっちも
+}
+
+// プロジェクトの小窓の「設定を開く」から来たとき：そのAIの行を開いて、少し光らせる
+function openAiSetting(who) {
+  openSettings()
+  openSection('ai')
+  const row = $('acc-' + who)
+  row.querySelector('.ai-detail').classList.remove('hidden')
+  row.querySelector('.ai-open').setAttribute('aria-expanded', 'true')
+  row.classList.add('opened')
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  row.classList.remove('flash')
+  void row.offsetWidth   // アニメーションをもう一回
+  row.classList.add('flash')
+  setTimeout(() => row.classList.remove('flash'), 3200)
 }
 
 for (const who of ['claude', 'codex', 'gemini']) {
@@ -799,18 +840,6 @@ for (const who of ['claude', 'codex', 'gemini']) {
     const show = row.querySelector('.ai-detail').classList.toggle('hidden') === false
     open.setAttribute('aria-expanded', String(show))
     row.classList.toggle('opened', show)
-  }
-  // 連携のスイッチ
-  row.querySelector('[data-link]').onchange = (event) => {
-    const next = { ...linked, [who]: event.target.checked }
-    if (!Object.values(next).some(Boolean)) {
-      event.target.checked = true
-      showSaved('1つは連携しておいてね', true)
-      return
-    }
-    linked = next
-    sortAi()
-    saveAll()
   }
   row.querySelectorAll('[data-do]').forEach((b) => {
     b.onclick = async () => {
@@ -845,7 +874,10 @@ async function checkAccounts() {
     const state = row.querySelector('.state')
     state.className = 'state'
     state.textContent = '確認中…'
+    aiReady[who] = null
     window.api.checkAccount(who).then((r) => {
+      aiReady[who] = r.installed && !r.broken && r.login !== false
+      sortAi()
       row.querySelector('[data-do="install"]').classList.toggle('hidden', r.installed)
       row.querySelector('[data-do="login"]').classList.toggle('hidden', !r.installed)
       row.querySelector('[data-do="logout"]').classList.toggle('hidden', !r.installed || r.login === false)
@@ -920,8 +952,6 @@ async function loadSettings() {
   document.querySelectorAll('[data-key]').forEach((el) => {
     if (s[el.dataset.key] !== undefined) el.value = s[el.dataset.key]
   })
-  linked = { claude: s.claudeLink !== 'off', codex: s.codexLink !== 'off', gemini: s.geminiLink !== 'off' }
-  sortAi()
   $('fixMailKey').value = ''
   $('fixMailKey').placeholder = s.hasFixMailKey ? '登録済み（変更するときだけ入力）' : ''
   defaults = s
@@ -1007,7 +1037,6 @@ async function saveAll() {
     values[el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value.trim()
   })
   values.fixMailKey = $('fixMailKey').value.trim()
-  for (const who of ['claude', 'codex', 'gemini']) values[who + 'Link'] = linked[who] ? 'on' : 'off'
   try {
     const saved = await window.api.saveSettings(values)
     if (!saved) throw new Error('保存できなかったよ')
@@ -1245,32 +1274,50 @@ function setWhere(where) {
 }
 document.querySelectorAll('.where-tab').forEach((t) => (t.onclick = () => setWhere(t.dataset.where)))
 
-// AIごとの行（人数・モデル・使用量）を作る
-// 連携していないAIは出さない（設定 → AIの連携 でオンにしたAIだけ）
+// ===== 種類を選ぶカード（作るときだけ） =====
+let projKind = 'dev'
+$('projKinds').innerHTML = Object.entries(KINDS).map(([id, k]) =>
+  `<button type="button" class="kind-pick" role="radio" data-kind="${id}" aria-checked="false">
+    <span class="kind-icon" aria-hidden="true">${k.icon}</span><b>${k.name}</b><small>${k.desc}</small></button>`).join('')
+function setKind(id) {
+  projKind = id
+  document.querySelectorAll('.kind-pick').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.kind === id)))
+}
+$('projKinds').onclick = (event) => {
+  const b = event.target.closest('.kind-pick')
+  if (b) setKind(b.dataset.kind)
+}
+
+// ===== 使うAI（1行ずつ。使えるAIはスイッチ、まだ使えないAIは「設定を開く」） =====
+let projSaved = { team: {} }
+
+function aiIconHtml(who) {
+  if (agentIcons?.[who]) return `<span class="pa-icon has-icon"><img src="${agentIcons[who]}" alt=""></span>`
+  const color = '#' + PEOPLE[who].color.toString(16).padStart(6, '0')
+  return `<span class="pa-icon" style="--c:${color}">${PEOPLE[who].name[0]}</span>`
+}
+
 function makeTeamRows(saved) {
-  const useable = AGENTS.filter((who) => defaults[who + 'Link'] !== 'off')
-  const rows = useable.map((who) => {
+  projSaved = saved
+  const rows = AGENTS.map((who) => {
     const row = document.createElement('div')
-    row.className = 'team-row'
+    row.className = 'team-row pa-row'
     row.dataset.agent = who
-    const color = '#' + PEOPLE[who].color.toString(16).padStart(6, '0')
-    row.innerHTML = `
-      <div class="who"><span class="dot" style="--c:${color}"></span>${PEOPLE[who].name}</div>
-      <label>人数 <select class="count"></select></label>
-      <label>モデル <select class="model"></select></label>
-      ${who === 'gemini' ? '<div class="none">思考量の設定なし</div>' : '<label>思考量 <select class="effort"></select></label>'}`
-    const count = row.querySelector('.count')
     const now = saved.team?.[who] ?? 1
-    if (projMode === 'new') {
-      // 0人（使わない）は作るときだけ選べる
-      fillSelect(count, [['1', '1人'], ['2', '2人'], ['3', '3人']], String(now), [['0', '0人（使わない）']])
-    } else if (now === 0) {
-      fillSelect(count, [], '0', [['0', '使わない']])
-      row.classList.add('off')
-    } else {
-      fillSelect(count, [['2', '2人'], ['3', '3人']], String(now), [['1', '1人']])
-    }
-    count.disabled = projMode !== 'new' && now === 0
+    row.innerHTML = `
+      <div class="pa-head">
+        ${aiIconHtml(who)}
+        <div class="pa-text"><b>${PEOPLE[who].name}</b><small class="pa-state">確認中…</small></div>
+        <button type="button" class="pa-setting ghost hidden">設定を開く</button>
+        <label class="switch pa-switch"><input type="checkbox" class="pa-on" aria-label="${PEOPLE[who].name} を使う"><i></i></label>
+      </div>
+      <div class="pa-more"><div class="pa-inner">
+        <label>人数 <select class="count"></select></label>
+        <label>モデル <select class="model"></select></label>
+        ${who === 'gemini' ? '<div class="none">思考量の設定なし</div>' : '<label>思考量 <select class="effort"></select></label>'}
+      </div></div>`
+    const count = row.querySelector('.count')
+    fillSelect(count, [['2', '2人'], ['3', '3人']], String(Math.max(1, now)), [['1', '1人']])
 
     const model = row.querySelector('.model')
     const list = (modelOptions?.[who]?.models || []).map((m) => [m.id, m.name])
@@ -1278,49 +1325,69 @@ function makeTeamRows(saved) {
       ['__default', `標準（${modelName(who, defaults[who + 'Model'])}）`],
       ['', 'いつもの（CLIの標準）'],
     ])
-
     const effort = row.querySelector('.effort')
     const fillEffort = () => {
       if (!effort) return
       const pick = model.value === '__default' ? defaults[who + 'Model'] : model.value
-      const now = effort.options.length ? effort.value : saved[who + 'Effort'] ?? '__default'
-      fillSelect(effort, effortsFor(who, pick).map((e) => [e, effortName(e, who)]), now, [
+      const was = effort.options.length ? effort.value : saved[who + 'Effort'] ?? '__default'
+      fillSelect(effort, effortsFor(who, pick).map((e) => [e, effortName(e, who)]), was, [
         ['__default', `標準（${effortName(defaults[who + 'Effort'], who)}）`],
         ['', 'いつもの'],
       ])
     }
     fillEffort()
     model.onchange = fillEffort
-    // 0人のときはモデルも選べなくする
-    const lock = () => {
-      const off = count.value === '0'
-      row.classList.toggle('off', off)
-      model.disabled = off
-      if (effort) effort.disabled = off
+
+    const on = row.querySelector('.pa-on')
+    on.checked = projMode === 'new' ? true : now > 0
+    on.onchange = () => row.classList.toggle('open', on.checked)
+    row.querySelector('.pa-setting').onclick = () => {
+      $('projBox').classList.add('hidden')
+      openAiSetting(who)
     }
-    count.addEventListener('change', lock)
-    lock()
     return row
   })
-  const hidden = AGENTS.filter((who) => !useable.includes(who)).map((who) => PEOPLE[who].name)
-  if (hidden.length) {
-    const note = document.createElement('p')
-    note.className = 'hint team-hidden'
-    note.textContent = `${hidden.join('・')} は連携していないので出していないよ（設定 → AIの連携 でオンにすると使える）`
-    rows.push(note)
-  }
   $('teamRows').replaceChildren(...rows)
+  renderProjAi()
+}
+
+// ログインの確認が終わったら、行の見た目を合わせる
+function renderProjAi() {
+  for (const row of $('teamRows')?.querySelectorAll('.pa-row') || []) {
+    const who = row.dataset.agent
+    const ready = aiReady[who]
+    const on = row.querySelector('.pa-on')
+    const before = projSaved.team?.[who] ?? 1
+    const locked = projMode !== 'new'   // 使う・使わないは作るときだけ決められる
+    row.querySelector('.pa-icon').outerHTML = aiIconHtml(who)
+    row.querySelector('.pa-setting').classList.toggle('hidden', ready !== false)
+    row.querySelector('.pa-switch').classList.toggle('hidden', ready === false)
+    on.disabled = ready === null || locked
+    row.querySelector('.pa-switch').title = locked ? '使う・使わないは、プロジェクトを作るときだけ決められるよ' : ''
+    const state = row.querySelector('.pa-state')
+    state.textContent = ready === null ? 'ログインを確認中…'
+      : ready === false ? 'まだ使えない（インストールかログインが必要）'
+      : locked && before === 0 ? 'このプロジェクトでは使わない'
+      : 'ログイン中'
+    row.classList.toggle('bad', ready === false)
+    if (ready === false && projMode === 'new') on.checked = false
+    row.classList.toggle('open', on.checked && ready !== false)
+  }
 }
 
 function readTeamRows() {
   const values = { team: {} }
-  for (const row of $('teamRows').querySelectorAll('.team-row')) {
+  for (const row of $('teamRows').querySelectorAll('.pa-row')) {
     const who = row.dataset.agent
-    values.team[who] = Number(row.querySelector('.count').value)
+    const on = row.querySelector('.pa-on').checked && aiReady[who] !== false
+    // 作ったあとは、まだ使えないAIでも前の人数を残す（ログインすればまた使える）
+    const keep = projMode !== 'new' && aiReady[who] === false
+    values.team[who] = keep ? (projSaved.team?.[who] ?? 0) : on ? Number(row.querySelector('.count').value) : 0
     values[who + 'Model'] = row.querySelector('.model').value
     const effort = row.querySelector('.effort')
     if (effort) values[who + 'Effort'] = effort.value
   }
+  values.kind = projKind
   return values
 }
 
@@ -1335,11 +1402,16 @@ async function openProjBox(mode, project = null) {
   $('projTitle').textContent = mode === 'new' ? 'プロジェクトを追加' : project.name + ' の編成とモデル'
   $('projSave').textContent = mode === 'new' ? '作成' : '保存'
   setWhere('new')
+  setKind(project?.kind || 'dev')
+  $('projKindBox').classList.toggle('hidden', mode !== 'new')
+  $('projKindNow').classList.toggle('hidden', mode === 'new')
+  if (project) $('projKindNow').textContent = `種類：${kindOf(project).icon} ${kindOf(project).name}（種類は作るときだけ選べるよ）`
   try { $('projHome').textContent = (await window.api.projectsHome()).replace(/^\/Users\/[^/]+/, '~') } catch {}
   try { defaults = await window.api.getSettings() } catch {}
   const saved = project ? await window.api.getProjectSettings(project.folder) : { team: {} }
   makeTeamRows(saved)
   $('projBox').classList.remove('hidden')
+  checkAccounts()   // ログインしているか、もう一回確かめる
   if (mode === 'new') $('projName').focus()
 }
 
@@ -1356,7 +1428,7 @@ $('projSave').onclick = async () => {
   const button = $('projSave')
   const values = readTeamRows()
   if (Object.values(values.team).every((n) => n === 0)) {
-    $('projMsg').textContent = '❌ 少なくとも1人は入れてね'
+    $('projMsg').textContent = '❌ 使うAIを1つ以上オンにしてね'
     return
   }
   button.disabled = true
@@ -1384,7 +1456,10 @@ $('projSave').onclick = async () => {
     if (!await window.api.saveProjects([...projects.keys(), folder])) throw new Error('プロジェクトを保存できなかったよ')
     await window.api.saveProjectSettings(folder, values)
     const project = addProject(folder)
-    project.team = (await window.api.getProjectSettings(folder)).team
+    const made = await window.api.getProjectSettings(folder)
+    project.team = made.team
+    project.kind = made.kind
+    renderKind(project)
     renderProjectTeam(project)
     $('projBox').classList.add('hidden')
     openProject(project)
@@ -1571,10 +1646,22 @@ async function renderSite(project, fresh = false) {
   const url = await window.api.findSite(project.folder, project.page || '')
   if (project !== current) return
   if (fresh && url) project.siteFresh = true   // できたばかりは黄色
+  const k = kindOf(project)
   const btn = $('siteBtn')
+  btn.textContent = k.open
   btn.classList.toggle('hidden', !url)
   btn.classList.toggle('fresh', Boolean(url && project.siteFresh))
-  btn.title = url ? decodeURI(url.replace(/^file:\/\//, '')) + ' をブラウザで開く' : ''
+  btn.title = url ? decodeURI(url.replace(/^file:\/\//, '')) + ' を開く' : ''
+  // 脆弱性チェックの報告書があれば、そのまま直しに行けるボタン
+  $('secFixBtn').classList.toggle('hidden', !url || project.kind !== 'security')
+}
+
+// 報告書の問題を、コード開発の流れで直す
+$('secFixBtn').onclick = () => {
+  if (!current || active) return
+  $('request').value = 'セキュリティ報告書（AI Team の成果物/セキュリティ報告書.md）に書かれた問題を、危険度の高いものから順に直してください。直したものと、直さなかったもの（理由つき）を報告してください。'
+  current.teamDraft = $('request').value
+  start(null, true)
 }
 
 $('siteBtn').onclick = () => {

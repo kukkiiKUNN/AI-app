@@ -1,4 +1,5 @@
 import { PEOPLE } from './office.js'
+import { kindOf } from './kinds.js'
 
 const PHASES = [
   ['ask', '依頼'],
@@ -54,12 +55,20 @@ export function makeProjectProgress(entry) {
   return progress
 }
 
+// 種類ごとの呼び方（調査中・執筆中など）
+function phaseText(project, step) {
+  const k = kindOf(project)
+  if (project.kind && project.kind !== 'dev' && k.steps[step]) return k.steps[step] + '中'
+  return ACTIVE_PHASE[step]
+}
+
 export function renderProjectProgress(entry, project, roles, active) {
   const { step, agent, complete, phase, round, people } = project
   const name = PEOPLE[agent]?.name
+  const k = kindOf(project)
   const [state, text, description] = Object.hasOwn(END, step) ? END[step] :
     active && step === 'fix-approval' ? ['warning', '回答待ち', ACTIVE_PHASE[step]] :
-    active ? ['running', step === 'stopping' ? '停止中' : '進行中', ACTIVE_PHASE[step] || '実行を準備中'] :
+    active ? ['running', step === 'stopping' ? '停止中' : '進行中', phaseText(project, step) || '実行を準備中'] :
       step ? END.interrupted : ['idle', '未実行', '']
 
   entry.dataset.step = step
@@ -77,6 +86,7 @@ export function renderProjectProgress(entry, project, roles, active) {
 
   const rail = entry.querySelector('.project-phases')
   rail.hidden = Boolean(agent)
+  for (const item of rail.children) if (k.steps[item.dataset.phase]) label(item, k.steps[item.dataset.phase])
   const current = step === 'half' || step === 'limit' ? 'review' :
     PHASES.some(([key]) => key === step) ? step : phase
   const index = PHASES.findIndex(([key]) => key === current)
@@ -101,8 +111,8 @@ export function renderProjectProgress(entry, project, roles, active) {
     item.hidden = state !== 'running' || person?.state !== 'work'
     if (item.hidden) continue
     hasWorker = true
-    const role = agent ? '' : who === roles.build ? (step === 'fix' ? '修正' : '実装') :
-      who === roles.review ? 'コードレビュー' : who === roles.visual ? '画面チェック' : ''
+    const role = agent ? '' : who === roles.build ? (step === 'fix' ? k.steps.fix : k.jobs.build) :
+      who === roles.review ? k.jobs.review : who === roles.visual ? k.jobs.visual : ''
     label(item.firstElementChild, PEOPLE[who].name + (role ? ' · ' + role : ''))
     label(item.lastElementChild, person.doing || '作業中')
   }

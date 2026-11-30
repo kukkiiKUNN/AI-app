@@ -979,7 +979,6 @@ footer textarea::placeholder { color: #8a94ab; }
 .ai-item .state.good { color: #5fd39a; }
 .ai-item .state.bad { color: #ff7a7f; }
 .ai-item.off .face { filter: grayscale(.6); opacity: .7; }
-.ai-item.off .state { display: none; }
 
 /* スイッチ */
 .switch { position: relative; flex: none; width: 46px; height: 28px; cursor: pointer; }
@@ -1003,3 +1002,60 @@ footer textarea::placeholder { color: #8a94ab; }
 .ai-detail .srow:last-child { border-bottom: 0; }
 .ai-detail code { background: var(--night-2); padding: 1px 6px; border-radius: 4px; }
 .team-hidden { margin-top: 4px; }
+
+/* ===== プロジェクトを作る：種類のカード ===== */
+.kind-picks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.kind-pick {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 12px 10px;
+  background: var(--paper-2); border: 1.5px solid var(--paper-line); border-radius: 14px; color: var(--ink); text-align: left;
+}
+.kind-pick .kind-icon { font-size: 20px; line-height: 1; }
+.kind-pick b { font: 700 13px var(--round); }
+.kind-pick small { color: var(--ink-sub); font-size: 11px; line-height: 1.45; }
+.kind-pick:hover { border-color: #b8c3d6; }
+.kind-pick[aria-checked="true"] { border-color: var(--ink); background: #fff; box-shadow: 0 0 0 3px rgba(255, 210, 63, .55); }
+.kind-pick:focus-visible { outline: 3px solid #7f9fd8; outline-offset: 1px; }
+.kind-now { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--paper-3); color: var(--ink); font-size: 12.5px; }
+@media (max-width: 820px) { .kind-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ===== プロジェクトを作る：使うAIの行 ===== */
+.pa-row { display: block; padding: 0; }
+.pa-head { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.pa-icon { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--c); color: #fff; font: 700 15px var(--round); }
+.pa-icon.has-icon { background: #fff; border: 1px solid var(--paper-line); }
+.pa-icon img { width: 24px; height: 24px; object-fit: contain; }
+.pa-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.pa-text b { font: 700 14px var(--round); }
+.pa-state { color: var(--ink-sub); font-size: 11.5px; }
+.pa-row.bad .pa-state { color: #b42318; }
+.pa-row.bad .pa-icon { filter: grayscale(.7); opacity: .6; }
+.pa-setting { padding: 7px 14px; border-radius: 999px; font-size: 12px; }
+/* スイッチ（紙の色の上） */
+.pa-switch i { background: #c9d2e0; }
+.pa-switch input:disabled + i { opacity: .5; }
+.pa-switch input:disabled { cursor: not-allowed; }
+/* オンにすると、人数などの欄が「にゅっ」と出てくる */
+.pa-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s cubic-bezier(.2, .9, .3, 1.15); }
+.pa-row.open .pa-more { grid-template-rows: 1fr; }
+.pa-inner {
+  overflow: hidden; min-height: 0;
+  display: grid; grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end;
+  padding: 0 14px; opacity: 0; transform: translateY(-6px); transition: opacity .25s, transform .35s, padding .35s;
+}
+.pa-row.open .pa-inner { padding: 0 14px 14px; opacity: 1; transform: none; }
+.pa-inner label { display: flex; flex-direction: column; gap: 4px; color: var(--ink-sub); font-size: 11px; }
+.pa-inner .none { color: var(--ink-sub); font-size: 11px; padding-bottom: 10px; }
+@media (prefers-reduced-motion: reduce) { .pa-more, .pa-inner { transition: none; } }
+
+/* プロジェクトのカードの種類の札 */
+.project-kind { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 999px; background: var(--paper-3); color: var(--ink-sub); font-size: 11px; font-weight: 700; }
+
+/* 設定に飛んできたとき、そのAIの行を光らせる */
+.ai-item.flash .ai-head { animation: ai-flash .8s ease-in-out 3; }
+@keyframes ai-flash {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 210, 63, 0); background: rgba(255, 255, 255, .03); }
+  50% { box-shadow: 0 0 0 3px rgba(255, 210, 63, .9); background: rgba(255, 210, 63, .12); }
+}
+@media (prefers-reduced-motion: reduce) { .ai-item.flash .ai-head { animation: none; box-shadow: 0 0 0 3px rgba(255, 210, 63, .9); } }
+
+#projBox .modal-card { max-height: calc(100vh - 40px); overflow-y: auto; }

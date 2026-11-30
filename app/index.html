@@ -99,16 +99,16 @@
             <button id="recheckBtn" class="set-icon-btn" aria-label="ログインをもう一回チェック" title="ログインをもう一回チェック"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.4 1.6v3h-3"/></svg></button>
           </div>
         </div>
-        <h3 class="set-sub" id="aiOnHead">連携中</h3>
+        <p class="set-lead">ログインしているAIが「使えるAI」。どのAIを使うかは、プロジェクトごとに決めるよ</p>
+        <h3 class="set-sub" id="aiOnHead">使えるAI</h3>
         <div id="aiOn" class="ai-list"></div>
-        <p id="aiOnEmpty" class="set-note hidden">連携しているAIがないよ。下から連携してね</p>
-        <h3 class="set-sub" id="aiOffHead">連携できるAI</h3>
+        <p id="aiOnEmpty" class="set-note hidden">まだないよ。下のAIの「>」からインストールやログインをしてね</p>
+        <h3 class="set-sub" id="aiOffHead">まだ使えないAI</h3>
         <div id="aiOff" class="ai-list">
         <article id="acc-claude" class="ai-item" data-who="claude" style="--c:#d97757">
           <div class="ai-head">
             <div class="face">C</div>
             <div class="ai-text"><b>Claude<small>claude</small></b><span class="ai-desc">Claude Code で動く。コードを書くのが得意</span><span class="state">確認中…</span></div>
-            <label class="switch" title="連携する"><input type="checkbox" data-link="claude" aria-label="Claude と連携する"><i></i></label>
             <button class="ai-open" aria-expanded="false" aria-label="Claude の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
           </div>
           <div class="ai-detail hidden">
@@ -128,7 +128,6 @@
           <div class="ai-head">
             <div class="face">C</div>
             <div class="ai-text"><b>Codex<small>codex</small></b><span class="ai-desc">ChatGPT の Codex で動く。レビューや動作の確認が得意</span><span class="state">確認中…</span></div>
-            <label class="switch" title="連携する"><input type="checkbox" data-link="codex" aria-label="Codex と連携する"><i></i></label>
             <button class="ai-open" aria-expanded="false" aria-label="Codex の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
           </div>
           <div class="ai-detail hidden">
@@ -148,7 +147,6 @@
           <div class="ai-head">
             <div class="face">G</div>
             <div class="ai-text"><b>Gemini<small>agy（Antigravity CLI）</small></b><span class="ai-desc">Antigravity CLI で動く。画面や使いやすさのチェックが得意</span><span class="state">確認中…</span></div>
-            <label class="switch" title="連携する"><input type="checkbox" data-link="gemini" aria-label="Gemini と連携する"><i></i></label>
             <button class="ai-open" aria-expanded="false" aria-label="Gemini の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
           </div>
           <div class="ai-detail hidden">
@@ -191,6 +189,12 @@
     <div class="modal-card wide">
       <h2 id="projTitle">プロジェクトを追加</h2>
 
+      <div id="projKindBox">
+        <h3>何をするプロジェクト？</h3>
+        <div id="projKinds" class="kind-picks" role="radiogroup" aria-label="プロジェクトの種類"></div>
+      </div>
+      <p id="projKindNow" class="kind-now hidden"></p>
+
       <div id="projWhere" class="proj-where">
         <div class="where-tabs" role="radiogroup" aria-label="プロジェクトの場所">
           <button type="button" class="where-tab on" data-where="new">✨ 新しく作る</button>
@@ -206,8 +210,8 @@
         </div>
       </div>
 
-      <h3>社員の編成とモデル</h3>
-      <p class="hint">「標準」は 設定 → AIの連携 の値を使うよ。ここで変えると、このプロジェクトだけに使われるよ。<br>人数を増やすと、3Dオフィスに社員が増えるよ（中で動くAIは1人ずつで、作業の内容に合わせて担当の社員が動くよ）。</p>
+      <h3>使うAI</h3>
+      <p class="hint">スイッチをオンにしたAIが、このプロジェクトで働くよ。人数を増やすと3Dオフィスに社員が増える（中で動くAIは1人ずつ）。モデルの「標準」は 設定 → AIの連携 の値だよ。</p>
       <div id="teamRows" class="team-rows"></div>
 
       <p id="projMsg" class="up-msg" role="status"></p>
@@ -299,6 +303,7 @@
         <div class="stage-foot">
           <div id="status" class="status" role="status">依頼を入力してスタートしてね</div>
           <button id="siteBtn" class="site-btn hidden" type="button">作ったサイトを開く</button>
+          <button id="secFixBtn" class="site-btn hidden" type="button">見つかった問題を直す</button>
         </div>
       </section>
 
