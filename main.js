@@ -402,9 +402,19 @@ ipcMain.handle('get-usage', async (e, force) => {
 
 // ===== AIを動かす =====
 // 結果は { ok, text, error }
+// Cursor・Copilot は、Finder から開いたアプリだと何も出さずに終わることがある
+// （ターミナルから npm start で開くと動く）→ ターミナルと同じ zsh を通して動かす
+const NEED_SHELL = ['cursor', 'copilot']
+function throughShell(who, cmd, args) {
+  if (!NEED_SHELL.includes(who) || process.platform !== 'darwin' || !fs.existsSync('/bin/zsh')) return [cmd, args]
+  return ['/bin/zsh', ['-ilc', 'exec "$0" "$@"', cmd, ...args]]   // exec なので止めるボタンもそのまま効く
+}
+
 function run(who, cmd, args, folder, onLine, extraEnv = {}) {
   return new Promise((done) => {
     if (stopped) return done({ ok: false, text: '', error: '停止しました' })
+    const realCmd = cmd
+    ;[cmd, args] = throughShell(who, cmd, args)
 
     const group = process.platform !== 'win32'
     const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: group, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -466,7 +476,7 @@ function run(who, cmd, args, folder, onLine, extraEnv = {}) {
       clearTimeout(forceTimer)
       running = running.filter((run) => run !== child)
       if (rest) { all += rest; onLine(rest) }
-      if (code === 0 && !timedOut) return done({ ok: true, text: all, errText, cmd, code })
+      if (code === 0 && !timedOut) return done({ ok: true, text: all, errText, cmd: realCmd, code })
       // エラーの最後のほうだけ見せる
       const tail = (errText.trim() || all.trim()).split('\n').slice(-12).join('\n')
       done({ ok: false, text: all, error: tail || `終了コード ${code} で止まったよ` })
@@ -1711,8 +1721,9 @@ const TOOLS = {
 }
 
 // 短いコマンドを動かして結果をもらう
-function quick(cmd, args, seconds) {
+function quick(cmd, args, seconds, who = '') {
   return new Promise((done) => {
+    ;[cmd, args] = throughShell(who, cmd, args)
     const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = ''
     const timer = setTimeout(() => { out += '\n（時間切れ）'; p.kill() }, seconds * 1000)
@@ -1771,7 +1782,7 @@ ipcMain.handle('check-account', async (e, who) => {
 
 ipcMain.handle('test-account', async (e, who) => {
   const tool = TOOLS[who]
-  const r = await quick(cmdFor(tool.cmd), tool.test, 120)
+  const r = await quick(cmdFor(tool.cmd), tool.test, 120, who)
   if (r.missing) return { ok: false, out: 'インストールされてないよ' }
   let out = r.out
 
