@@ -37,8 +37,8 @@ export class Office {
     this.workers = {}
 
     this.scene = new THREE.Scene()
-    this.scene.background = new THREE.Color(0x0b0d12)
-    this.scene.fog = new THREE.Fog(0x0b0d12, 16, 32)
+    this.scene.background = new THREE.Color(0x0f1626)
+    this.scene.fog = new THREE.Fog(0x0f1626, 16, 32)
 
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100)
     this.camera.position.set(0.9, 5.8, 12.8)

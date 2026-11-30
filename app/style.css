@@ -1,597 +1,195 @@
+/* =========================================================
+   AI Team のデザイン
+   テーマ：「夜のオフィス」と「机の上の書類」
+   - アプリのまわりと3Dオフィス … 夜の紺（night）
+   - 人が読んだり書いたりするところ … 明るい紙（paper）
+   - いちばん大事なボタンだけ … 付せんの黄色（signal）
+   ========================================================= */
+
 * { box-sizing: border-box; margin: 0; }
 
 :root {
-  --bg: #0b0d12;
-  --panel: #12151d;
-  --line: #222634;
-  --text: #e8eaf2;
-  --sub: #8a90a6;
+  /* 夜のオフィス */
+  --night: #0f1626;
+  --night-2: #172138;
+  --night-3: #1f2b47;
+  --night-line: #2a3756;
+  --night-text: #e6ecf7;
+  --night-sub: #93a0bd;
+
+  /* 机の上の書類 */
+  --paper: #f2f5f9;
+  --paper-2: #ffffff;
+  --paper-3: #e6ebf2;
+  --paper-line: #d5dce7;
+  --ink: #1a2233;
+  --ink-sub: #5d6883;
+
+  /* 付せん */
+  --signal: #ffd23f;
+  --signal-ink: #2b2200;
+
+  /* 状態の色 */
+  --ok: #1f9d63;
+  --warn: #c98a00;
+  --bad: #d93c45;
+
+  /* AI社員の色 */
   --claude: #d97757;
   --codex: #10a37f;
   --gemini: #5b8cff;
+
+  /* 文字 */
+  --round: "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", ui-rounded, "Hiragino Sans", sans-serif;
+  --body: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif;
+  --code: ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* 夜の場所で使う標準 */
+  --bg: var(--night);
+  --panel: var(--night-2);
+  --line: var(--night-line);
+  --text: var(--night-text);
+  --sub: var(--night-sub);
+  --field: var(--night-2);
+}
+
+/* 紙の場所（右のパネル・小窓・お知らせ・一覧のカード）では、色をまとめて切り替える */
+.inspector, .modal-card, .bell-panel, .project-card, .status, .steps {
+  --panel: var(--paper-2);
+  --line: var(--paper-line);
+  --text: var(--ink);
+  --sub: var(--ink-sub);
+  --field: var(--paper-2);
+  color: var(--ink);
 }
 
 body {
   height: 100vh;
   display: grid;
-  grid-template-rows: 52px minmax(0, 1fr);
-  background: var(--bg);
+  grid-template-rows: 56px minmax(0, 1fr);
+  background: var(--night);
   color: var(--text);
-  font-family: -apple-system, "Hiragino Sans", sans-serif;
+  font-family: var(--body);
   font-size: 13px;
+  line-height: 1.5;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
-
-/* ----- 上のバー（ドラッグで窓を動かせる） ----- */
-header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 0 16px 0 88px;
-  border-bottom: 1px solid var(--line);
-  -webkit-app-region: drag;
+.hidden { display: none !important; }
+:where(button, a, input, select, textarea, .feed):focus-visible { outline: 2px solid #8fb5ff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-header button { -webkit-app-region: no-drag; flex: none; }
-.logo { font-weight: 700; font-size: 15px; letter-spacing: .02em; }
-.logo span { color: var(--sub); font-weight: 400; margin-left: 8px; font-size: 12px; }
-.path { color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ----- ボタン ----- */
 button {
-  border: none;
+  border: 1px solid transparent;
   border-radius: 10px;
   padding: 8px 14px;
   cursor: pointer;
-  transition: .15s;
+  transition: background .15s, border-color .15s, transform .1s;
 }
-button:disabled { opacity: .4; cursor: default; }
-.ghost { background: #1b1f2b; border: 1px solid var(--line); }
-.ghost:hover:not(:disabled) { background: #232838; }
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { opacity: .45; cursor: default; }
+.ghost { background: var(--night-2); border-color: var(--night-line); color: var(--night-text); }
+.ghost:hover:not(:disabled) { background: var(--night-3); }
+:is(.inspector, .modal-card, .bell-panel, .project-card) .ghost { background: var(--paper-2); border-color: var(--paper-line); color: var(--ink); }
+:is(.inspector, .modal-card, .bell-panel, .project-card) .ghost:hover:not(:disabled) { background: var(--paper-3); }
 .main {
-  background: linear-gradient(135deg, var(--claude), #e8a66a);
-  color: #1a0f08;
+  background: var(--signal);
+  color: var(--signal-ink);
+  font-family: var(--round);
   font-weight: 700;
-  padding: 10px 26px;
+  padding: 10px 24px;
+  box-shadow: 0 2px 0 #c9a21d;
 }
-.main:hover:not(:disabled) { filter: brightness(1.1); }
-
-/* バージョン表示 */
-.ver {
-  margin-left: auto;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: #1b1f2b;
-  border: 1px solid var(--line);
-  color: var(--sub);
-  font-size: 12px;
-  -webkit-app-region: no-drag;
-}
-.ver.new {
-  background: linear-gradient(135deg, #2ecc71, #1fa2ff);
-  color: #04140b;
-  font-weight: 700;
-  border-color: transparent;
-  animation: glow 2s infinite;
-}
-@keyframes glow { 50% { box-shadow: 0 0 16px rgba(46, 204, 113, .6); } }
-
-/* アップデートの小窓 */
-.modal {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, .55);
-  backdrop-filter: blur(6px);
-}
-.modal.hidden { display: none; }
-.modal-card {
-  width: 480px;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, .5);
-}
-.modal-card h2 { font-size: 17px; }
-.versions { display: flex; align-items: center; gap: 10px; font-size: 15px; }
-.versions b { color: #2ecc71; }
-.notes {
-  max-height: 260px;
-  overflow-y: auto;
-  padding: 12px;
-  background: #0d1017;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  white-space: pre-wrap;
-  font-family: inherit;
-  line-height: 1.6;
-  color: #c9cddb;
-}
-.notes:empty { display: none; }
-.up-msg { color: var(--sub); }
-.up-msg:empty { display: none; }
-.modal-btns { display: flex; justify-content: flex-end; gap: 8px; }
-.hidden { display: none; }
-
-/* 設定 */
-.icon-btn { padding: 5px 10px; -webkit-app-region: no-drag; }
-.modal-card.wide { width: 640px; max-height: 86vh; }
-.set-head { display: flex; align-items: center; gap: 16px; }
-.tabs { display: flex; gap: 4px; padding: 4px; background: #0d1017; border-radius: 10px; }
-.tab { padding: 6px 14px; background: none; color: var(--sub); }
-.tab.on { background: #232838; color: var(--text); font-weight: 700; }
-.tab-page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-.tab-page.hidden, .account .hidden { display: none; }
-.hint { color: var(--sub); line-height: 1.6; }
+.main:hover:not(:disabled) { background: #ffdb63; }
+.danger { background: var(--bad); color: #fff; font-weight: 700; padding: 10px 20px; }
+.danger:hover:not(:disabled) { filter: brightness(1.08); }
 .small { align-self: flex-start; padding: 6px 12px; font-size: 12px; }
+.main.small { padding: 6px 14px; font-size: 12px; box-shadow: 0 1px 0 #c9a21d; }
+.icon-btn { padding: 6px 10px; }
 
-.account {
-  display: grid;
-  grid-template-columns: 36px 1fr auto;
-  gap: 4px 12px;
-  align-items: center;
-  padding: 14px;
-  background: #0d1017;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.account .face {
-  grid-row: span 2;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--c);
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  color: #0b0d12;
-}
-.account .title { font-weight: 700; }
-.account .title small { color: var(--sub); font-weight: 400; margin-left: 6px; }
-.account .state { color: var(--sub); font-size: 12px; }
-.account .state.good { color: #2ecc71; }
-.account .state.bad { color: #ff6b6b; }
-.account .btns { grid-row: span 2; display: flex; gap: 6px; }
-.account .btns button { padding: 6px 10px; font-size: 12px; }
-.account .result {
-  grid-column: 2 / 4;
-  white-space: pre-wrap;
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 11px;
-  color: var(--sub);
-}
-.account .result:empty { display: none; }
-
-.form { display: flex; flex-direction: column; gap: 10px; }
-.form h3 { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
-.form label { display: grid; grid-template-columns: 200px 1fr; align-items: center; color: var(--sub); }
-
-/* エラー */
-.msg.fail {
-  padding: 10px 12px;
-  background: rgba(255, 107, 107, .1);
-  border-left: 3px solid #ff6b6b;
-  border-radius: 8px;
-  color: #ffb3b3;
-  font-size: 12px;
-}
-
-/* ----- オフィス ----- */
-.project-view { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
-.workplace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 390px;
-  min-height: 0;
-}
-
-.stage { position: relative; min-height: 0; overflow: hidden; }
-.office, .tags { position: absolute; inset: 0; }
-.tags { pointer-events: none; }
-
-.steps {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  display: flex;
-  gap: 6px;
-  padding: 6px;
-  list-style: none;
-  background: rgba(18, 21, 29, .8);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-.steps li {
-  padding: 6px 14px;
-  border-radius: 999px;
-  color: var(--sub);
-  transition: .3s;
-}
-.steps li.past { color: var(--text); }
-.steps li.now {
-  background: var(--text);
-  color: var(--bg);
-  font-weight: 700;
-  box-shadow: 0 0 20px rgba(255,255,255,.25);
-}
-
-.status {
-  position: absolute;
-  bottom: 16px;
-  left: 16px;
-  z-index: 2;
-  padding: 8px 14px;
-  background: rgba(18, 21, 29, .8);
-  backdrop-filter: blur(10px);
+/* ----- 入力 ----- */
+input, select, textarea {
+  padding: 8px 10px;
+  background: var(--field);
   border: 1px solid var(--line);
   border-radius: 10px;
-  color: var(--sub);
+  outline: none;
+  color: var(--text);
 }
+textarea { resize: none; line-height: 1.6; }
+input:focus, select:focus, textarea:focus { border-color: #7f9fd8; box-shadow: 0 0 0 3px rgba(127, 159, 216, .2); }
+code { font-family: var(--code); font-size: .92em; }
 
-/* 頭の上の吹き出し */
-.tag {
-  position: absolute;
-  left: 0;
-  top: 0;
+/* =========================================================
+   上のバー（夜）
+   ========================================================= */
+header {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 10px;
+  padding: 0 14px 0 86px;
+  background: var(--night);
+  border-bottom: 1px solid var(--night-line);
+  -webkit-app-region: drag;
 }
-.tag-bubble {
-  max-width: 220px;
-  padding: 6px 12px;
-  background: #fff;
-  color: #111;
-  border-radius: 12px;
-  font-size: 12px;
-  white-space: nowrap;
+header button, header .bell-wrap { -webkit-app-region: no-drag; flex: none; }
+.logo { display: flex; align-items: center; gap: 8px; font-family: var(--round); font-weight: 700; font-size: 16px; white-space: nowrap; }
+.logo::before {
+  content: '';
+  width: 26px;
+  height: 26px;
+  background: url('../icon.png') center / 132% no-repeat;
+  border-radius: 7px;
+}
+.logo span { color: var(--night-sub); font-family: var(--body); font-weight: 400; font-size: 12px; }
+.beta-mark {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--signal);
+  color: var(--signal-ink);
+  font-family: var(--round);
+  font-size: 10px;
+  font-weight: 700;
+}
+#projectMenuBtn { margin-left: 10px; padding: 6px 12px; }
+.path {
+  max-width: 260px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--night-2);
+  color: var(--night-text);
+  font-family: var(--round);
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-bottom: 3px solid var(--c);
-  opacity: 0;
-  transform: translateY(6px);
-  transition: .25s;
+  white-space: nowrap;
 }
-.tag.show .tag-bubble { opacity: 1; transform: none; }
-.tag-badge:empty { display: none; }
-.tag-badge {
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-weight: 700;
-  font-size: 11px;
-}
-.tag-badge.ok { background: #2ecc71; color: #062b14; }
-.tag-badge.fix { background: #ffb547; color: #3a2200; }
+#teamBtn { padding: 6px 12px; }
 
-/* ----- 右のカード ----- */
-.cards {
-  display: flex;
-  flex-direction: column;
-  padding: 0 12px;
-  min-height: 0;
-  overflow: hidden;
-}
-.card {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  overflow: hidden;
-  transition: .3s;
-}
-.card.work { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 24px -8px var(--c); }
-.card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-}
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
-.card.work .dot { animation: pulse 1s infinite; }
-@keyframes pulse { 50% { opacity: .3; } }
-.name { font-weight: 700; }
-.job { color: var(--sub); font-size: 11px; }
-.chip {
-  margin-left: auto;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: #1b1f2b;
-  color: var(--sub);
-  font-size: 11px;
-}
-.card.work .chip { background: var(--c); color: #0b0d12; font-weight: 700; }
-.card.done .chip { color: #2ecc71; }
-.card.error .chip { color: #ff6b6b; }
-
-.feed {
-  flex: 1;
-  overflow-y: auto;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.msg { line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
-.msg.log {
-  font-family: ui-monospace, Menlo, monospace;
-  font-size: 11px;
-  color: #a1abc2;
-}
-.msg.answer {
-  padding: 10px 12px;
-  background: #1a1e2a;
-  border-left: 3px solid var(--c);
-  border-radius: 8px;
-}
-.msg.round {
-  align-self: center;
-  color: var(--sub);
-  font-size: 11px;
-}
-.msg img { width: 100%; border-radius: 8px; border: 1px solid var(--line); }
-.hideLogs .msg.log { display: none; }
-.logBtn { padding: 2px 8px; font-size: 11px; background: none; color: var(--sub); }
-
-/* ----- 下の入力 ----- */
-footer {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 12px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--line);
-}
-textarea {
-  height: 72px;
-  resize: none;
-  padding: 10px 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  outline: none;
-}
-textarea:focus, input:focus { border-color: #444b66; }
-.options { display: flex; align-items: flex-end; gap: 10px; }
-.options label { display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: 11px; }
-input, select {
-  padding: 8px 10px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  outline: none;
-}
-#page { width: 260px; }
-
-.form .hint code { background: #1b1f2b; padding: 1px 6px; border-radius: 4px; }
-
-/* 残り使用量 */
-.usage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  font-size: 11px;
-}
-.u-row { display: grid; grid-template-columns: 70px 1fr 78px; gap: 2px 8px; align-items: center; }
-.u-name { color: var(--sub); }
-.u-bar { height: 6px; background: #1b1f2b; border-radius: 999px; overflow: hidden; }
-.u-bar i { display: block; height: 100%; border-radius: 999px; transition: width .4s; }
-.u-bar i.ok { background: #2ecc71; }
-.u-bar i.mid { background: #f5b942; }
-.u-bar i.low { background: #ff6b6b; }
-.u-left { text-align: right; font-weight: 700; }
-.u-reset { grid-column: 2 / 4; color: var(--sub); }
-.u-reset:empty { display: none; }
-.u-empty { color: var(--sub); padding-right: 50px; }
-.u-more {
-  position: absolute;
-  bottom: 6px;
-  right: 10px;
-  padding: 2px 8px;
-  font-size: 10px;
-  background: #1b1f2b;
-  color: var(--sub);
-  border-radius: 6px;
-}
-.u-bar i.unknown { background: repeating-linear-gradient(-45deg, #2b6e4a 0 6px, #24553b 6px 12px); }
-.u-row:last-of-type .u-reset { padding-right: 50px; }
-
-/* プロジェクト一覧 */
-.project-menu {
-  overflow-y: auto;
-  padding: clamp(28px, 5vw, 72px) clamp(28px, 6vw, 88px);
-  background: radial-gradient(ellipse at 85% 0%, #1b2539 0%, var(--bg) 65%);
-}
-.menu-head, .project-list, .menu-message { max-width: 1150px; margin-inline: auto; }
-.menu-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
-.menu-head h1 { font-size: 32px; margin-bottom: 8px; }
-.menu-head p { color: #aab3c9; line-height: 1.6; }
-.menu-message { color: #ffc395; margin-bottom: 14px; }
-.menu-message:empty { display: none; }
-.project-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
-.project-list:empty {
-  display: block;
-  padding: 52px 20px;
-  border: 1px dashed #3c465e;
-  border-radius: 16px;
-  text-align: center;
-  color: #aab3c9;
-}
-.project-list:empty::before { content: '開発フォルダを追加すると、ここに表示されるよ。'; }
-.project-card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  align-items: center;
-  gap: 10px 14px;
-  padding: 20px;
-  background: linear-gradient(150deg, #1a2131, #12151d 70%);
-  border: 1px solid #2b3449;
-  border-radius: 16px;
-}
-.project-card.active-project { border-color: #ad725e; }
-.project-icon { position: relative; width: 42px; height: 42px; border-radius: 12px; background: #253148; }
-.project-icon::before {
-  content: '';
-  position: absolute;
-  inset: 16px 10px 12px;
-  border: 1.5px solid #b8cff8;
-  border-radius: 2px;
-}
-.project-icon::after {
-  content: '';
-  position: absolute;
-  top: 12px;
-  left: 10px;
-  width: 9px;
-  height: 4px;
-  border: 1.5px solid #b8cff8;
-  border-bottom: 0;
-  border-radius: 2px 2px 0 0;
-}
-.project-info h2, .project-path, .project-work { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-info h2 { font-size: 19px; }
-.project-path { color: #9fa9c0; font-size: 11px; margin-top: 3px; }
-.project-work { grid-column: 1 / -1; color: #bfc8dc; min-height: 21px; }
-.project-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-}
-.project-complete { background: transparent; color: #b9c7dc; border: 1px solid var(--line); }
-.project-complete:hover:not(:disabled) { background: #202a3c; }
-.appearance-form #roleHint { color: #efbe8b; }
-.appearance-form #roleHint:empty { display: none; }
-.project-open span { padding-left: 10px; color: #a8bfe0; }
-
-/* エージェント詳細 */
-.inspector {
-  min-height: 0;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 10px;
-  border-left: 1px solid var(--line);
-  background: #0e121b;
-}
-.inspector-head { padding: 14px 12px 0; }
-.inspector-head h2 { font-size: 13px; margin-bottom: 9px; }
-.agent-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.agent-tab { position: relative; background: #171e2c; border: 1px solid #2b3447; padding: 6px; }
-.agent-tab[aria-pressed="true"] { border-color: var(--c); background: #252a38; }
-.agent-tab[data-state="work"]::after {
-  content: '';
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--c);
-}
-.agent-doing { padding: 8px 12px; color: #bfcae0; border-bottom: 1px solid var(--line); }
-.agent-doing:empty { display: none; }
-.log-head { padding: 8px 12px 0; display: flex; align-items: center; justify-content: space-between; }
-.log-head h3 { font-size: 12px; }
-.feed:empty::before { content: 'まだログはないよ。'; color: #a1abc2; }
-.agent-form { display: grid; gap: 6px; padding: 0 12px 10px; }
-.agent-form label { font-weight: 700; }
-.agent-form textarea { width: 100%; height: 50px; }
-.agent-form button { justify-self: end; padding: 5px 12px; }
-.tag-select {
-  pointer-events: auto;
+.ver {
   padding: 5px 12px;
-  font-weight: 700;
-  color: #edf1f8;
-  background: #182132;
-  border: 1px solid #46536b;
   border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--night-line);
+  color: var(--night-sub);
+  font-size: 12px;
 }
-.tag-select[aria-pressed="true"], .tag-select:hover { border-color: var(--c); }
-:where(button, .feed):focus-visible { outline: 2px solid #9ec8ff; outline-offset: 2px; }
-.status { max-width: calc(100% - 32px); }
-#office { display: grid; place-items: center; color: #c5cde0; }
-#office canvas { display: block; }
-.project-view.hidden, .card.hidden, .steps.hidden { display: none; }
-
-/* プロジェクト追加・編成 */
-.proj-where { display: flex; flex-direction: column; gap: 10px; }
-.where-tabs { display: flex; gap: 6px; padding: 4px; background: #0d1017; border-radius: 12px; align-self: flex-start; }
-.where-tab { background: none; color: var(--sub); }
-.where-tab.on { background: #232838; color: var(--text); font-weight: 700; }
-.where-page { display: flex; flex-direction: column; gap: 8px; }
-.where-page label { display: flex; flex-direction: column; gap: 6px; color: var(--sub); }
-.where-page.hidden { display: none; }
-.where-page code, .hint code { background: #1b1f2b; padding: 1px 6px; border-radius: 4px; }
-#projBox h3 { margin-top: 6px; font-size: 13px; }
-.team-rows { display: flex; flex-direction: column; gap: 8px; }
-.team-row {
-  display: grid;
-  grid-template-columns: 110px 90px 1fr 1fr;
-  gap: 8px;
-  align-items: end;
-  padding: 10px 12px;
-  background: #0d1017;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+.ver.new {
+  background: var(--signal);
+  color: var(--signal-ink);
+  border-color: transparent;
+  font-weight: 700;
+  animation: nudge 2.4s infinite;
 }
-.team-row .who { display: flex; align-items: center; gap: 8px; font-weight: 700; padding-bottom: 8px; }
-.team-row label { display: flex; flex-direction: column; gap: 4px; color: var(--sub); font-size: 11px; min-width: 0; }
-.team-row select { width: 100%; }
-.team-row .none { color: var(--sub); font-size: 11px; padding-bottom: 10px; }
-#teamBtn { -webkit-app-region: no-drag; }
+@keyframes nudge { 0%, 85%, 100% { transform: none; } 90% { transform: rotate(-3deg); } 95% { transform: rotate(3deg); } }
 
-/* サブ社員の名札は小さめ */
-.tag.helper .tag-select { font-size: 10px; padding: 2px 8px; opacity: .85; }
-.tag.helper .tag-bubble { font-size: 11px; max-width: 170px; }
-.proj-where.hidden { display: none; }
-
-/* 0人（使わない） */
-.tag.gone { display: none !important; }
-.team-row.off { opacity: .5; }
-.agent-tab.hidden { display: none; }
-
-/* ベータ版の印 */
-.beta-mark {
-  margin-left: 8px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #f5b942, #ff7a59);
-  color: #1a0f08;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .08em;
-  vertical-align: 2px;
-}
-.beta-mark.hidden { display: none; }
-
-/* 削除 */
-.project-delete { padding: 8px 10px; }
-.project-delete:hover:not(:disabled) { background: rgba(255, 107, 107, .15); border-color: #ff6b6b; }
-.del-text { white-space: pre-line; line-height: 1.7; color: var(--text); }
-.del-path { display: block; padding: 8px 10px; background: #0d1017; border-radius: 8px; color: var(--sub); font-size: 11px; word-break: break-all; }
-.danger { background: #e5484d; color: #fff; font-weight: 700; padding: 10px 20px; }
-.danger:hover:not(:disabled) { filter: brightness(1.1); }
-
-/* 🔔 お知らせ */
-.bell-wrap { position: relative; margin-left: auto; -webkit-app-region: no-drag; }
-.bell-wrap + .ver { margin-left: 0; }
+/* ----- 🔔 お知らせ ----- */
+.bell-wrap { position: relative; margin-left: auto; }
 .bell { position: relative; }
 .bell-count {
   position: absolute;
@@ -607,78 +205,490 @@ input, select {
   font-weight: 800;
   line-height: 18px;
   text-align: center;
-  box-shadow: 0 0 0 2px var(--bg);
+  box-shadow: 0 0 0 2px var(--night);
 }
-.bell-count.hidden { display: none; }
 .bell-panel {
   position: absolute;
-  top: 42px;
+  top: 44px;
   right: 0;
   z-index: 20;
-  width: 380px;
-  max-height: 70vh;
+  width: 390px;
+  max-height: 72vh;
   display: flex;
   flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, .5);
+  background: var(--paper);
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(4, 8, 20, .55);
   overflow: hidden;
 }
-.bell-panel.hidden { display: none; }
-.bell-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.bell-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--paper-line); font-family: var(--round); }
 .bell-list { overflow-y: auto; }
-.bell-empty { padding: 24px; text-align: center; color: var(--sub); }
-.note { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
-.note:hover { background: #171b26; }
-.note.new { background: rgba(255, 59, 48, .07); }
+.bell-empty { padding: 28px; text-align: center; color: var(--ink-sub); }
+.note { display: flex; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--paper-line); cursor: pointer; background: var(--paper-2); }
+.note:hover { background: #f7f9fc; }
+.note.new { background: #fff8db; }
 .note.new .note-title::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: #ff3b30; vertical-align: 2px; }
-.note-icon { font-size: 18px; }
+.note-icon { font-size: 18px; line-height: 1.2; }
 .note-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .note-title { font-weight: 700; }
-.note-sub { color: var(--sub); font-size: 11px; }
-.note-detail { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: #c9cddb; white-space: pre-wrap; word-break: break-all; }
-.note-detail:empty { display: none; }
-.note-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.note-btns:empty { display: none; }
-.main.small { padding: 6px 14px; font-size: 12px; }
+.note-sub { color: var(--ink-sub); font-size: 11px; }
+.note-detail { font-family: var(--code); font-size: 11px; color: #39445c; white-space: pre-wrap; word-break: break-all; }
+.note-detail:empty, .note-btns:empty { display: none; }
+.note-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 
-/* カードの中の「やっていい？」 */
-.approvals:empty { display: none; }
-.approvals { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
-.approval {
+/* =========================================================
+   小窓（紙）
+   ========================================================= */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 10, 22, .6);
+  backdrop-filter: blur(6px);
+}
+.modal-card {
+  width: 480px;
+  max-width: calc(100vw - 40px);
+  max-height: 82vh;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  background: rgba(245, 185, 66, .1);
-  border: 1px solid #f5b942;
-  border-radius: 10px;
+  gap: 14px;
+  padding: 24px;
+  background: var(--paper);
+  border-radius: 20px;
+  box-shadow: 0 30px 80px rgba(4, 8, 20, .6);
 }
-.approval code { font-size: 11px; white-space: pre-wrap; word-break: break-all; color: #ffe2a8; }
-.approval-btns { display: flex; gap: 6px; }
-.approvals.flash .approval { animation: flash 1s 2; }
-@keyframes flash { 50% { box-shadow: 0 0 0 4px rgba(245, 185, 66, .5); } }
-.level-hint { margin-top: -4px; font-size: 11px; }
+.modal-card.wide { width: 660px; max-height: 88vh; }
+.modal-card h2 { font-family: var(--round); font-size: 18px; }
+.modal-card h3 { font-family: var(--round); font-size: 13px; }
+.modal-btns { display: flex; justify-content: flex-end; gap: 8px; }
+.hint { color: var(--sub); line-height: 1.7; }
+.hint code, .where-page code { background: var(--paper-3); padding: 1px 6px; border-radius: 4px; }
+.up-msg { color: var(--sub); }
+.up-msg:empty { display: none; }
+.versions { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.versions b { color: var(--ok); }
+.notes {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--paper-2);
+  border: 1px solid var(--paper-line);
+  border-radius: 12px;
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.notes:empty { display: none; }
 
-/* 完了予定 */
-.agent-eta { margin: 0 12px 8px; padding: 6px 10px; border-radius: 8px; background: #1b2132; color: #a9c3ff; font-size: 12px; font-weight: 700; }
-.agent-eta:empty { display: none; }
-/* アカウントのアイコン */
+/* 設定 */
+.set-head { display: flex; align-items: center; gap: 16px; }
+.tabs, .where-tabs { display: flex; gap: 2px; padding: 3px; background: var(--paper-3); border-radius: 11px; align-self: flex-start; }
+.tab, .where-tab { padding: 6px 14px; background: none; color: var(--ink-sub); border-radius: 8px; }
+.tab.on, .where-tab.on { background: var(--paper-2); color: var(--ink); font-weight: 700; box-shadow: 0 1px 3px rgba(20, 30, 60, .15); }
+.tab-page { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+
+.account {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  gap: 2px 12px;
+  align-items: center;
+  padding: 14px;
+  background: var(--paper-2);
+  border: 1px solid var(--paper-line);
+  border-left: 4px solid var(--c);
+  border-radius: 14px;
+}
+.account .face {
+  grid-row: span 2;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--c);
+  display: grid;
+  place-items: center;
+  font-family: var(--round);
+  font-weight: 700;
+  color: #fff;
+}
 .account .face.has-icon { background: none; }
-.account .face img { width: 36px; height: 36px; object-fit: contain; }
+.account .face img { width: 40px; height: 40px; object-fit: contain; }
+.account .title { font-family: var(--round); font-weight: 700; }
+.account .title small { color: var(--ink-sub); font-family: var(--body); font-weight: 400; margin-left: 6px; }
+.account .state { color: var(--ink-sub); font-size: 12px; }
+.account .state.good { color: var(--ok); }
+.account .state.bad { color: var(--bad); }
+.account .btns { grid-row: span 2; display: flex; gap: 6px; }
+.account .btns button { padding: 6px 10px; font-size: 12px; }
+.account .result { grid-column: 2 / 4; white-space: pre-wrap; font-family: var(--code); font-size: 11px; color: var(--ink-sub); }
+.account .result:empty { display: none; }
 
-/* サブ社員の状態（3Dの名札の下） */
+.form { display: flex; flex-direction: column; gap: 10px; }
+.form h3 { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--paper-line); }
+.form h3:first-of-type { border-top: 0; padding-top: 0; }
+.form label { display: grid; grid-template-columns: 190px 1fr; align-items: center; color: var(--ink-sub); }
+.level-hint { margin-top: -6px; padding-left: 190px; font-size: 11px; }
+.appearance-form #roleHint { color: #8a5a00; }
+.appearance-form #roleHint:empty { display: none; }
+
+/* プロジェクトの追加・編成 */
+.proj-where { display: flex; flex-direction: column; gap: 10px; }
+.where-page { display: flex; flex-direction: column; gap: 8px; }
+.where-page label { display: flex; flex-direction: column; gap: 6px; color: var(--ink-sub); }
+#projBox h3 { margin-top: 6px; }
+.team-rows { display: flex; flex-direction: column; gap: 8px; }
+.team-row {
+  display: grid;
+  grid-template-columns: 110px 96px 1fr 1fr;
+  gap: 8px;
+  align-items: end;
+  padding: 10px 12px;
+  background: var(--paper-2);
+  border: 1px solid var(--paper-line);
+  border-radius: 12px;
+}
+.team-row .who { display: flex; align-items: center; gap: 8px; font-family: var(--round); font-weight: 700; padding-bottom: 8px; }
+.team-row label { display: flex; flex-direction: column; gap: 4px; color: var(--ink-sub); font-size: 11px; min-width: 0; }
+.team-row select { width: 100%; }
+.team-row .none { color: var(--ink-sub); font-size: 11px; padding-bottom: 10px; }
+.team-row.off { opacity: .45; }
+
+/* 削除 */
+.del-text { white-space: pre-line; line-height: 1.8; }
+.del-path { display: block; padding: 8px 10px; background: var(--paper-3); border-radius: 8px; color: var(--ink-sub); font-size: 11px; word-break: break-all; }
+
+/* =========================================================
+   プロジェクト一覧（夜の机に、書類フォルダが並ぶ）
+   ========================================================= */
+.project-menu {
+  overflow-y: auto;
+  padding: clamp(28px, 5vw, 64px) clamp(24px, 6vw, 80px);
+  background:
+    radial-gradient(900px 420px at 90% -10%, rgba(91, 140, 255, .16), transparent 70%),
+    var(--night);
+}
+.menu-head, .project-list, .menu-message { max-width: 1160px; margin-inline: auto; }
+.menu-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
+.menu-head h1 { font-family: var(--round); font-size: 34px; line-height: 1.2; margin-bottom: 6px; }
+.menu-head p { color: var(--night-sub); line-height: 1.7; max-width: 46ch; }
+.menu-message { color: var(--signal); margin-bottom: 14px; }
+.menu-message:empty { display: none; }
+.project-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 26px 20px; padding-top: 14px; }
+.project-list:empty {
+  display: block;
+  padding: 56px 20px;
+  border: 2px dashed var(--night-line);
+  border-radius: 18px;
+  text-align: center;
+  color: var(--night-sub);
+}
+.project-list:empty::before { content: '「＋ プロジェクトを追加」から、最初のプロジェクトを作ろう。'; }
+
+/* 書類フォルダ：上に「つまみ」がある */
+.project-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 20px 20px 16px;
+  background: var(--paper);
+  border-radius: 4px 16px 16px 16px;
+  box-shadow: 0 10px 30px rgba(3, 7, 18, .45);
+}
+.project-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -12px;
+  width: 112px;
+  height: 14px;
+  background: var(--paper);
+  border-radius: 10px 10px 0 0;
+}
+.project-card.active-project { box-shadow: 0 0 0 3px var(--signal), 0 10px 30px rgba(3, 7, 18, .45); }
+.project-icon { position: relative; width: 44px; height: 44px; border-radius: 12px; background: var(--paper-3); }
+/* フォルダの形 */
+.project-icon::before { content: ''; position: absolute; inset: 17px 10px 11px; border: 2px solid var(--ink); border-radius: 3px; }
+.project-icon::after { content: ''; position: absolute; top: 13px; left: 10px; width: 10px; height: 5px; border: 2px solid var(--ink); border-bottom: 0; border-radius: 3px 3px 0 0; }
+.project-info { min-width: 0; }
+.project-info h2, .project-path, .project-work { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-info h2 { font-family: var(--round); font-size: 19px; }
+.project-path { color: var(--ink-sub); font-size: 11px; margin-top: 2px; }
+.project-work { grid-column: 1 / -1; color: var(--ink); padding: 8px 10px; background: var(--paper-2); border-radius: 8px; }
+.project-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.project-open { margin-right: auto; background: var(--ink) !important; color: var(--paper) !important; border-color: var(--ink) !important; font-weight: 700; }
+.project-open:hover:not(:disabled) { background: #2b3650 !important; }
+.project-open span { padding-left: 8px; }
+.project-complete { background: transparent; color: var(--ink-sub); border: 1px solid var(--paper-line); }
+.project-complete:hover:not(:disabled) { background: var(--paper-3); }
+.project-delete { padding: 8px 10px; }
+.project-delete:hover:not(:disabled) { background: #fdecec !important; border-color: var(--bad) !important; }
+
+/* =========================================================
+   プロジェクト詳細
+   ========================================================= */
+.project-view { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.workplace { display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; }
+
+/* 3Dオフィス（夜） */
+.stage { position: relative; min-height: 0; overflow: hidden; background: var(--night); }
+.office, .tags { position: absolute; inset: 0; }
+.tags { pointer-events: none; }
+#office { display: grid; place-items: center; color: var(--night-sub); }
+#office canvas { display: block; }
+
+/* 工程のレール */
+.steps {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  list-style: none;
+  background: rgba(242, 245, 249, .94);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(3, 7, 18, .4);
+}
+.steps li { padding: 5px 14px; border-radius: 999px; color: #8a94ab; font-family: var(--round); font-size: 12px; transition: .3s; }
+.steps li.past { color: var(--ink); }
+.steps li.now { background: var(--signal); color: var(--signal-ink); font-weight: 700; }
+
+.status {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  z-index: 2;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  background: rgba(242, 245, 249, .94);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(3, 7, 18, .4);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* 頭の上の吹き出しと名札 */
+.tag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.tag-bubble {
+  max-width: 230px;
+  padding: 6px 12px;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 12px 12px 12px 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 0 var(--c), 0 8px 18px rgba(3, 7, 18, .35);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: .25s;
+}
+.tag.show .tag-bubble { opacity: 1; transform: none; }
+.tag-select {
+  pointer-events: auto;
+  padding: 4px 12px;
+  font-family: var(--round);
+  font-weight: 700;
+  color: #fff;
+  background: rgba(15, 22, 38, .88);
+  border: 2px solid var(--c);
+  border-radius: 999px;
+}
+.tag-select[aria-pressed="true"] { background: var(--c); color: #fff; }
+.tag-select:hover { filter: brightness(1.15); }
+.tag-badge:empty { display: none; }
+.tag-badge { padding: 2px 10px; border-radius: 999px; font-family: var(--round); font-weight: 700; font-size: 11px; }
+.tag-badge.ok { background: #3ddc97; color: #04281a; }
+.tag-badge.fix { background: var(--signal); color: var(--signal-ink); }
+.tag.helper .tag-select { font-size: 10px; padding: 2px 8px; border-width: 1px; }
+.tag.helper .tag-bubble { font-size: 11px; max-width: 170px; }
+.tag.gone { display: none !important; }
 .tag-state:empty { display: none; }
-.tag-state { padding: 1px 8px; border-radius: 999px; background: rgba(16, 18, 26, .85); color: var(--c); font-size: 10px; font-weight: 700; }
-.tag-state.done { color: #2ecc71; }
-.tag-state.error { color: #ff6b6b; }
-/* サブ社員の状態（カードの上） */
+.tag-state { padding: 1px 8px; border-radius: 999px; background: rgba(15, 22, 38, .88); color: #fff; font-size: 10px; font-weight: 700; box-shadow: inset 0 0 0 1px var(--c); }
+.tag-state.done { color: #3ddc97; }
+.tag-state.error { color: #ff8a8f; }
+
+/* ----- 右のパネル（紙） ----- */
+.inspector {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  background: var(--paper);
+  border-left: 1px solid var(--night-line);
+}
+.inspector-head { padding: 16px 16px 0; }
+.inspector-head h2 { font-family: var(--round); font-size: 14px; margin-bottom: 10px; }
+.agent-tabs { display: flex; gap: 2px; padding: 3px; background: var(--paper-3); border-radius: 11px; }
+.agent-tab {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink-sub);
+  font-family: var(--round);
+  font-weight: 700;
+}
+.agent-tab::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.agent-tab[aria-pressed="true"] { background: var(--paper-2); color: var(--ink); box-shadow: 0 1px 3px rgba(20, 30, 60, .15); }
+.agent-tab[data-state="work"]::before { animation: pulse 1s infinite; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, transparent); }
+
+/* 社員証 */
+.cards { display: flex; flex-direction: column; padding: 0 16px; min-height: 0; overflow: hidden; }
+.card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-2);
+  border-radius: 16px;
+  box-shadow: 0 1px 0 var(--paper-line), 0 6px 20px rgba(20, 30, 60, .08);
+  overflow: hidden;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 12px;
+  border-top: 6px solid var(--c);
+  background: color-mix(in srgb, var(--c) 9%, var(--paper-2));
+}
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.card.work .dot { animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+.name { font-family: var(--round); font-size: 16px; font-weight: 700; }
+.job { color: var(--ink-sub); font-size: 11px; }
+/* 状態はハンコ風 */
+.chip {
+  margin-left: auto;
+  padding: 2px 10px;
+  border: 1.5px solid var(--ink-sub);
+  border-radius: 6px;
+  color: var(--ink-sub);
+  font-family: var(--round);
+  font-size: 11px;
+  font-weight: 700;
+  transform: rotate(-4deg);
+}
+.card.work .chip { border-color: var(--c); color: var(--c); background: #fff; }
+.card.wait .chip { border-color: #8a94ab; color: #5d6883; }
+.card.done .chip { border-color: var(--ok); color: var(--ok); }
+.card.error .chip { border-color: var(--bad); color: var(--bad); }
+
+.agent-doing { padding: 10px 14px; color: var(--ink); font-weight: 600; border-bottom: 1px solid var(--paper-line); }
+.agent-doing:empty { display: none; }
+.agent-eta { margin: 10px 14px 0; padding: 6px 10px; border-radius: 8px; background: #fff3c4; color: #6b5200; font-size: 12px; font-weight: 700; }
+.agent-eta:empty { display: none; }
+
 .agent-helpers:empty { display: none; }
-.agent-helpers { display: flex; flex-direction: column; gap: 4px; margin: 0 12px 8px; }
-.helper-row { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: center; padding: 5px 10px; border-radius: 8px; background: #151925; font-size: 11px; color: var(--sub); }
-.helper-row b { color: var(--text); font-weight: 700; }
-.helper-row.work { background: color-mix(in srgb, var(--c) 14%, #151925); }
+.agent-helpers { display: flex; flex-direction: column; gap: 4px; margin: 10px 14px 0; }
+.helper-row { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: center; padding: 5px 10px; border-radius: 8px; background: var(--paper); font-size: 11px; color: var(--ink-sub); }
+.helper-row b { color: var(--ink); font-weight: 700; }
+.helper-row.work { background: color-mix(in srgb, var(--c) 12%, #fff); }
 .helper-row.work .h-state { color: var(--c); font-weight: 700; }
 .helper-row .h-doing { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .h-dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--c); animation: pulse 1s infinite; }
+
+/* 「やっていい？」 */
+.approvals:empty { display: none; }
+.approvals { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 0; }
+.approval { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: #fff8db; border: 1.5px solid #f0c22e; border-radius: 12px; }
+.approval code { font-size: 11px; white-space: pre-wrap; word-break: break-all; color: #4d3b00; }
+.approval-btns { display: flex; gap: 6px; }
+.approvals.flash .approval { animation: flash 1s 2; }
+@keyframes flash { 50% { box-shadow: 0 0 0 5px rgba(255, 210, 63, .55); } }
+
+/* 残り使用量 */
+.usage { position: relative; display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding: 10px 14px; border-top: 1px solid var(--paper-line); border-bottom: 1px solid var(--paper-line); font-size: 11px; }
+.u-row { display: grid; grid-template-columns: 64px 1fr 80px; gap: 2px 8px; align-items: center; }
+.u-name { color: var(--ink-sub); }
+.u-bar { height: 6px; background: var(--paper-3); border-radius: 999px; overflow: hidden; }
+.u-bar i { display: block; height: 100%; border-radius: 999px; transition: width .4s; }
+.u-bar i.ok { background: var(--ok); }
+.u-bar i.mid { background: #e0a400; }
+.u-bar i.low { background: var(--bad); }
+.u-bar i.unknown { background: repeating-linear-gradient(-45deg, #9fd8bb 0 6px, #c6ead7 6px 12px); }
+.u-left { text-align: right; font-weight: 700; }
+.u-reset { grid-column: 2 / 4; color: var(--ink-sub); }
+.u-reset:empty { display: none; }
+.u-row:last-of-type .u-reset { padding-right: 50px; }
+.u-empty { color: var(--ink-sub); padding-right: 50px; }
+.u-more { position: absolute; bottom: 8px; right: 12px; padding: 2px 8px; font-size: 10px; background: var(--paper-3); color: var(--ink-sub); border-radius: 6px; }
+
+/* 作業ログ */
+.log-head { padding: 10px 14px 0; display: flex; align-items: center; justify-content: space-between; }
+.log-head h3 { font-family: var(--round); font-size: 12px; }
+.logBtn { padding: 2px 8px; font-size: 11px; background: none; color: var(--ink-sub); }
+.feed { flex: 1; overflow-y: auto; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; }
+.feed:empty::before { content: 'まだログはないよ。依頼を送るとここに出るよ。'; color: var(--ink-sub); }
+.msg { line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.msg.log { font-family: var(--code); font-size: 11px; color: #6b7590; }
+.msg.answer { padding: 10px 12px; background: var(--paper); border-left: 3px solid var(--c); border-radius: 4px 10px 10px 4px; }
+.msg.round { align-self: center; padding: 2px 10px; border-radius: 999px; background: var(--paper-3); color: var(--ink-sub); font-size: 11px; }
+.msg.fail { padding: 10px 12px; background: #fdecec; border-left: 3px solid var(--bad); border-radius: 4px 10px 10px 4px; color: #8a1f26; font-size: 12px; }
+.msg img { width: 100%; border-radius: 8px; border: 1px solid var(--paper-line); }
+.hideLogs .msg.log { display: none; }
+
+/* 個別に指示 */
+.agent-form { display: grid; gap: 6px; padding: 0 16px 14px; }
+.agent-form label { font-family: var(--round); font-weight: 700; }
+.agent-form textarea { width: 100%; height: 54px; }
+.agent-form button { justify-self: end; padding: 6px 14px; }
+
+/* ----- 下の依頼メモ ----- */
+footer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--night);
+  border-top: 1px solid var(--night-line);
+}
+footer textarea {
+  height: 76px;
+  padding: 12px 14px;
+  background: var(--paper);
+  border: 0;
+  border-radius: 14px;
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: inset 0 -3px 0 var(--signal);
+}
+footer textarea::placeholder { color: #8a94ab; }
+.options { display: flex; align-items: flex-end; gap: 10px; }
+.options label { display: flex; flex-direction: column; gap: 4px; color: var(--night-sub); font-size: 11px; }
+#page { width: 250px; }
+#startBtn { padding: 12px 26px; font-size: 14px; }
+#stopBtn { padding: 11px 16px; }
+
+/* ----- 画面がせまいとき ----- */
+@media (max-width: 1180px) {
+  .workplace { grid-template-columns: minmax(0, 1fr) 350px; }
+  #page { width: 180px; }
+  .logo span { display: none; }
+}
+
+/* ----- 細かい調整 ----- */
+/* 社員証の中身が多いときは、カードごとスクロール。作業ログは最低限の高さを残す */
+.card { overflow-y: auto; }
+.feed { flex: 1 0 180px; min-height: 180px; }
+/* 実行中など押せないときの黄色ボタンは、くすませずに灰色にする */
+.main:disabled { background: var(--night-3); color: var(--night-sub); box-shadow: none; opacity: 1; }
+:is(.inspector, .modal-card, .bell-panel) .main:disabled { background: var(--paper-3); color: #8a94ab; }
+#accounts { display: flex; flex-direction: column; gap: 8px; }

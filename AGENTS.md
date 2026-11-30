@@ -38,7 +38,21 @@
 - 画面の文字は日本語、くだけた口調（「〜だよ」「〜してね」）
 - 新しい npm パッケージはなるべく増やさない
 
-## バージョンとアップデートのしくみ（大事）
+## デザインのルール（v0.10.0-beta から）
+
+テーマは「夜のオフィス」と「机の上の書類」。色や文字は `app/style.css` の先頭の変数を使う（直接の色コードはなるべく書かない）。
+
+- **夜（night）**：アプリのまわり、上のバー、3Dオフィス、下の依頼メモのまわり。`--night` `--night-2` `--night-3` `--night-line` `--night-text` `--night-sub`
+- **紙（paper）**：人が読んだり書いたりするところ。右のパネル、小窓、🔔、プロジェクト一覧のカード。`--paper` `--paper-2` `--paper-3` `--paper-line` `--ink` `--ink-sub`
+  - `.inspector, .modal-card, .bell-panel, .project-card, .status, .steps` の中では `--panel` `--text` `--sub` `--line` が自動で紙の色になる
+- **付せんの黄色（`--signal`）**：一番大事なボタン（`.main`）と「今の工程」だけ。ほかで使わない
+- AI社員の色（`--claude` `--codex` `--gemini`）は社員を見分けるためだけに使う。ボタンの色にしない
+- 状態の色：`--ok` `--warn` `--bad`
+- 文字：見出し・名前・ボタンは `var(--round)`（ヒラギノ丸ゴ）、本文は `var(--body)`、コードやログは `var(--code)`
+- 隠すときは `.hidden`（`display: none !important`）
+- 右のカードは「社員証」：上に AI の色の帯、状態はハンコ風の `.chip`
+
+
 
 - アプリは GitHub の `main` ブランチの `package.json` の `version` を見て、新しければ「アップデートあり」と表示する
 - だから **ユーザーに届けたい変更をしたら、必ず `package.json` の version を上げて main に push する**
