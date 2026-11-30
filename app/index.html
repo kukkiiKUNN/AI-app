@@ -45,8 +45,9 @@
       <!-- 動き方 -->
       <div id="tab-work" class="tab-page hidden">
         <div class="form">
+          <p class="hint">チームで動くときは、担当に合わせて自動で切り替わるよ（実装担当は書き込みOK、レビュー担当は読むだけ）。<br>下の「ファイル操作」は、1人に個別で指示するときに使われるよ。</p>
           <h3><span class="dot" style="--c:#d97757"></span>Claude</h3>
-          <label>ファイル操作
+          <label>ファイル操作（個別指示）
             <select data-key="claudeMode">
               <option value="acceptEdits">ファイル編集だけOK（おすすめ）</option>
               <option value="bypassPermissions">なんでもOK（コマンドも実行）</option>
@@ -56,7 +57,7 @@
           <label>モデル <input data-key="claudeModel" placeholder="空欄でいつもの（例: opus, sonnet）"></label>
 
           <h3><span class="dot" style="--c:#10a37f"></span>Codex</h3>
-          <label>ファイル操作
+          <label>ファイル操作（個別指示）
             <select data-key="codexSandbox">
               <option value="read-only">読むだけ（おすすめ）</option>
               <option value="workspace-write">フォルダ内なら書いてOK</option>
@@ -65,7 +66,7 @@
           <label>モデル <input data-key="codexModel" placeholder="空欄でいつもの"></label>
 
           <h3><span class="dot" style="--c:#5b8cff"></span>Gemini</h3>
-          <label>モード
+          <label>ファイル操作（個別指示）
             <select data-key="geminiMode">
               <option value="plan">考えるだけ（おすすめ）</option>
               <option value="accept-edits">ファイル編集だけOK</option>

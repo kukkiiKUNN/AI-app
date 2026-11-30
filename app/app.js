@@ -641,16 +641,9 @@ function showRoleHint() {
     $('roleHint').textContent = '担当は実行中の依頼が終わってから変えられるよ。'
     return
   }
-  const builder = roleSelects[0].value
-  const permission = {
-    claude: ['claudeMode', 'plan'],
-    codex: ['codexSandbox', 'read-only'],
-    gemini: ['geminiMode', 'plan'],
-  }[builder]
-  const editingBlocked = permission && document.querySelector(`[data-key="${permission[0]}"]`).value === permission[1]
-  $('roleHint').textContent = editingBlocked
-    ? PEOPLE[builder].name + 'は今の設定だと編集できないよ。実装で編集が必要なら「動き方」を確認してね。'
-    : ''
+  // 権限は担当に合わせて自動で切り替わる（main.js の askAgent）
+  const builder = PEOPLE[roleSelects[0].value].name
+  $('roleHint').textContent = builder + 'が実装するときは書き込みOK、ほかの2人はレビュー中は読むだけになるよ。'
 }
 
 for (const key of ['claudeMode', 'codexSandbox', 'geminiMode']) {

@@ -336,9 +336,36 @@ function toolText(tool) {
   return `${tool.name} を使ってる…`
 }
 
+// ===== 権限 =====
+// edit = true  → 実装・修正担当（書き込みOK）
+// edit = false → レビュー担当（読むだけ）
+// edit = null  → 個別指示（設定画面の「ファイル操作」のまま）
+function claudeArgs(edit) {
+  if (edit === true) {
+    return ['--permission-mode', settings.claudeMode === 'bypassPermissions' ? 'bypassPermissions' : 'acceptEdits']
+  }
+  if (edit === false) {
+    // ファイルを書くツールを使えないようにする
+    return ['--permission-mode', 'default', '--disallowedTools', 'Edit,MultiEdit,Write,NotebookEdit']
+  }
+  return ['--permission-mode', settings.claudeMode]
+}
+
+function codexSandbox(edit) {
+  if (edit === true) return 'workspace-write'
+  if (edit === false) return 'read-only'
+  return settings.codexSandbox
+}
+
+function geminiMode(edit) {
+  if (edit === true) return 'accept-edits'
+  if (edit === false) return 'plan'
+  return settings.geminiMode
+}
+
 // ===== Claude =====
-async function askClaude(folder, prompt, again) {
-  const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--permission-mode', settings.claudeMode]
+async function askClaude(folder, prompt, again, edit = null) {
+  const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...claudeArgs(edit)]
   if (settings.claudeModel) args.push('--model', settings.claudeModel)
   if (again) args.push('--continue')   // 前回の続きとして話す
 
@@ -372,9 +399,9 @@ async function askClaude(folder, prompt, again) {
 }
 
 // ===== Codex =====
-async function askCodex(folder, prompt, shot) {
+async function askCodex(folder, prompt, shot, edit = null) {
   const outFile = path.join(os.tmpdir(), `ai-team-codex-${randomUUID()}.txt`)
-  const args = ['exec', '--json', '--sandbox', settings.codexSandbox, '--skip-git-repo-check', '-o', outFile]
+  const args = ['exec', '--json', '--sandbox', codexSandbox(edit), '--skip-git-repo-check', '-o', outFile]
   if (settings.codexModel) args.push('--model', settings.codexModel)
   if (shot) args.push('--image', path.resolve(folder, shot), '--')
   args.push(prompt)
@@ -425,9 +452,10 @@ async function askCodex(folder, prompt, shot) {
 }
 
 // ===== Gemini =====
-async function askGemini(folder, prompt) {
+async function askGemini(folder, prompt, edit = null) {
   const args = ['-p', prompt, '--print-timeout', settings.timeLimit + 'm']
-  if (settings.geminiMode && settings.geminiMode !== 'default') args.push('--mode', settings.geminiMode)
+  const mode = geminiMode(edit)
+  if (mode && mode !== 'default') args.push('--mode', mode)
   if (settings.geminiModel) args.push('--model', settings.geminiModel)
 
   const r = await run('gemini', cmdFor('agy'), args, folder, (line) => say('gemini', 'log', line))
@@ -582,9 +610,11 @@ function askAgent(agent, folder, prompt, work, shot) {
   if (stopped) return { ok: false }
   say(agent, 'state', 'work')
   say(agent, 'doing', workText[work])
-  if (agent === 'claude') return askClaude(folder, prompt, work === 'fix')
-  if (agent === 'codex') return askCodex(folder, prompt, shot)
-  return askGemini(folder, prompt)
+  // 担当に合わせて権限を切り替える
+  const edit = work === 'build' || work === 'fix' ? true : work === 'single' ? null : false
+  if (agent === 'claude') return askClaude(folder, prompt, work === 'fix', edit)
+  if (agent === 'codex') return askCodex(folder, prompt, shot, edit)
+  return askGemini(folder, prompt, edit)
 }
 
 async function runSingle(agent, folder, request, page, visualAgent) {
