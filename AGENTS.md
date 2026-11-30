@@ -1,0 +1,60 @@
+# AI Team 開発ルール（Claude と GPT/Codex 共通）
+
+このリポジトリは、Claude と GPT（Codex）の2つのAIが交代で開発している。
+作業を始める人（AI）は、まずこのファイルを読んでね。
+
+## アプリの概要
+
+- Claude・Codex・Gemini（Antigravity CLI `agy`）に、1つの画面からまとめて指示を出す Mac アプリ（Electron）
+- 流れ：依頼 → Claude が実装 → Codex（コードレビュー）と Gemini（画面チェック）が同時にレビュー → 必要なら Claude が修正
+- 3D オフィス（Three.js）で、3人の AI 社員が何をしているかを見せる
+- 持ち主とのやりとりは日本語
+
+## ファイル
+
+| ファイル | 中身 |
+|---|---|
+| `main.js` | Electron のメイン。CLI を動かす、設定、アカウント、使用量、アップデート |
+| `preload.js` | 画面から main.js を呼ぶための窓口 |
+| `settings.js` | 設定の初期値と、各 AI に渡す指示文 |
+| `app/index.html` `app/style.css` | 画面 |
+| `app/app.js` | 画面の動き（カード、設定画面、アップデート、使用量） |
+| `app/office.js` | 3D オフィス |
+| `make-app.sh` | Dock から起動できる「AI Team.app」を作る |
+
+## 作業を始める前に（必ず）
+
+1. `git pull` で最新を取る
+2. `CHANGELOG.md` と `git log` を見て、もう1人の AI が前回なにを変えたか把握する
+3. 変更されたファイルは `git diff <前に見たコミット>..HEAD` で中身まで読む
+4. 相手の変更を消したり、勝手に元に戻したりしない。直したいときは理由を CHANGELOG に書く
+
+## コードのルール（持ち主のお願い）
+
+- コードはできるだけシンプルに
+- 変数名・関数名は「中学生が考えそうな」わかりやすい英語（`folder`, `request`, `answer`, `show` など）
+- コメントは日本語で、短く
+- 画面の文字は日本語、くだけた口調（「〜だよ」「〜してね」）
+- 新しい npm パッケージはなるべく増やさない
+
+## バージョンとアップデートのしくみ（大事）
+
+- アプリは GitHub の `main` ブランチの `package.json` の `version` を見て、新しければ「アップデートあり」と表示する
+- だから **ユーザーに届けたい変更をしたら、必ず `package.json` の version を上げて main に push する**
+  - バグ修正：`1.2.0` → `1.2.1`
+  - 機能追加：`1.2.0` → `1.3.0`
+- ドキュメントだけの変更なら version は上げなくてOK
+- 最新のコミットメッセージが、アプリの更新画面に「更新内容」としてそのまま出る。**日本語で、ユーザーが読んでわかるように書く**
+- GitHub の Release は使っていない（作らなくてOK）
+
+## 作業が終わったら
+
+1. 動作確認（できる範囲で。`node --check main.js` などの文法チェックは最低限）
+2. `CHANGELOG.md` の一番上に、日付・バージョン・担当（Claude / GPT）・変更点を追記
+3. version を上げて、日本語のコミットメッセージで main に push
+
+## 注意
+
+- `node_modules/`, `my-settings.js`, `.ai-team/` はコミットしない（.gitignore 済み）
+- node や CLI がふつうと違う場所に入っている Mac もあるので、CLI の場所を探す処理（main.js の PATH 部分）を消さないこと
+- 個人向けの Gemini CLI は 2026年6月に終了したので、Gemini 担当は `agy`（Antigravity CLI）を使う
