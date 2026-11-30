@@ -2,6 +2,12 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.9.1-beta（Claude）
+- サブ社員が働いているのが分かるように
+  - 3D：サブ社員の名札の下に「● 作業中…」（点が動く）／「✓ できた」（office.js の `.tag-state`）
+  - カードの上に、そのAIのサブ社員の一覧と状態・作業内容（`office.helpersOf(who)` を 0.5 秒ごとに見て `renderHelpers`）
+- 助っ人（サブエージェント）の作業は、空いているサブ社員を優先して割り当てる
+
 ## 2026-11-30 v0.9.0-beta（Claude）
 - 「使用量（考える深さ）」を **思考量** に名前を変えて、各アプリと同じ言い方で表示（app.js の `EFFORT_NAMES`）
   - Claude：low / medium / high / xhigh / max（Claude Code の /effort と同じ）

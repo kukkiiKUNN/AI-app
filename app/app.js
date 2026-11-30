@@ -286,6 +286,7 @@ for (const who of AGENTS) {
     </div>
     <p class="agent-doing"></p>
     <p class="agent-eta"></p>
+    <div class="agent-helpers"></div>
     <div class="approvals"></div>
     <div class="usage"></div>
     <div class="log-head"><h3>作業ログ</h3><button class="logBtn">詳細を隠す</button></div>
@@ -301,6 +302,7 @@ for (const who of AGENTS) {
     card, tab, feed: card.querySelector('.feed'), chip: card.querySelector('.chip'),
     usage: card.querySelector('.usage'), doing: card.querySelector('.agent-doing'), job: card.querySelector('.job'),
     approvals: card.querySelector('.approvals'), eta: card.querySelector('.agent-eta'),
+    helpers: card.querySelector('.agent-helpers'),
   }
 }
 
@@ -1337,3 +1339,26 @@ window.api.agentIcons().then((icons) => {
     face.classList.add('has-icon')
   }
 }).catch(() => {})
+
+
+// ===== サブ社員の様子（カードの上に出す） =====
+function renderHelpers() {
+  if (!current || !office) return
+  for (const who of AGENTS) {
+    const list = office.helpersOf(who)
+    const box = cards[who].helpers
+    const html = list.map((h) => {
+      const mark = h.state === 'work' ? '<span class="h-dot work"></span>作業中' : h.state === 'done' ? '✓ できた' : '待機中'
+      return `<div class="helper-row ${h.state}"><b></b><span class="h-state">${mark}</span><span class="h-doing"></span></div>`
+    }).join('')
+    if (box.dataset.html !== html + list.map((h) => h.doing).join('|')) {
+      box.dataset.html = html + list.map((h) => h.doing).join('|')
+      box.innerHTML = html
+      box.querySelectorAll('.helper-row').forEach((row, i) => {
+        row.querySelector('b').textContent = `${list[i].name}・${list[i].job}`
+        row.querySelector('.h-doing').textContent = list[i].state === 'work' ? list[i].doing : ''
+      })
+    }
+  }
+}
+setInterval(renderHelpers, 500)

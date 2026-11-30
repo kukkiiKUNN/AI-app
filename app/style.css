@@ -667,3 +667,18 @@ input, select {
 /* アカウントのアイコン */
 .account .face.has-icon { background: none; }
 .account .face img { width: 36px; height: 36px; object-fit: contain; }
+
+/* サブ社員の状態（3Dの名札の下） */
+.tag-state:empty { display: none; }
+.tag-state { padding: 1px 8px; border-radius: 999px; background: rgba(16, 18, 26, .85); color: var(--c); font-size: 10px; font-weight: 700; }
+.tag-state.done { color: #2ecc71; }
+.tag-state.error { color: #ff6b6b; }
+/* サブ社員の状態（カードの上） */
+.agent-helpers:empty { display: none; }
+.agent-helpers { display: flex; flex-direction: column; gap: 4px; margin: 0 12px 8px; }
+.helper-row { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: center; padding: 5px 10px; border-radius: 8px; background: #151925; font-size: 11px; color: var(--sub); }
+.helper-row b { color: var(--text); font-weight: 700; }
+.helper-row.work { background: color-mix(in srgb, var(--c) 14%, #151925); }
+.helper-row.work .h-state { color: var(--c); font-weight: 700; }
+.helper-row .h-doing { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-dot { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--c); animation: pulse 1s infinite; }

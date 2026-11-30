@@ -453,7 +453,8 @@ export class Office {
     const tag = document.createElement('div')
     tag.className = 'tag helper'
     tag.style.setProperty('--c', '#' + color.getHexString())
-    tag.innerHTML = `<div class="tag-bubble"></div><button type="button" class="tag-select"></button><div class="tag-badge"></div>`
+    // 名札の下に「● 作業中…」を出す（本人のボードと同じように）
+    tag.innerHTML = `<div class="tag-bubble"></div><button type="button" class="tag-select"></button><div class="tag-state"></div><div class="tag-badge"></div>`
     const button = tag.querySelector('button')
     const name = `${parent.info.name} ${index + 2}`
     button.textContent = `${name}・${job}`
@@ -467,15 +468,22 @@ export class Office {
     }
   }
 
+  // そのAIのサブ社員の今の様子（カードに出す用）
+  helpersOf(who) {
+    return (this.helpers || []).filter((h) => h.parent === who)
+      .map((h) => ({ name: h.info.name, job: h.button.textContent.split('・')[1] || '', state: h.state, doing: h.doing }))
+  }
+
   // 作業の内容から、どのサブ社員を動かすか決める
   helperWork(who, text) {
     const mine = this.helpers.filter((h) => h.parent === who)
     if (!mine.length || !text) return
     let target = null
     if (text.startsWith('助っ人')) {
-      // 助っ人（サブエージェント）は順番に割り当てる
+      // 助っ人（サブエージェント）は、空いている社員を優先。みんな働いていたら順番に
+      const free = mine.filter((h) => h.state !== 'work')
       this.turn[who] = ((this.turn[who] ?? -1) + 1) % mine.length
-      target = mine[this.turn[who]]
+      target = free[0] || mine[this.turn[who]]
     } else if (/\.(css|scss|sass|less|html?|svg|vue|png|jpe?g)\b|スクショ|画面/i.test(text)) {
       target = mine.find((h) => h.kind === 'design')
     } else if (/コマンド|テスト|test|npm|build|ビルド|結果を確認/i.test(text)) {
@@ -630,6 +638,15 @@ export class Office {
     const bubble = w.tag.firstChild
     if (bubble.textContent !== w.doing) bubble.textContent = w.doing
     w.tag.classList.toggle('show', !!w.doing)
+
+    // サブ社員は、名札の下に今の状態を出す
+    if (w.helper) {
+      const state = w.tag.querySelector('.tag-state')
+      const dots = '.'.repeat(1 + Math.floor(performance.now() / 400) % 3)
+      const text = w.state === 'work' ? '● 作業中' + dots : w.state === 'done' ? '✓ できた' : w.state === 'error' ? '● エラー' : ''
+      if (state.textContent !== text) state.textContent = text
+      state.className = 'tag-state ' + w.state
+    }
 
     const badge = w.tag.lastChild
     const v = w.verdict === 'ok' ? 'OK' : w.verdict === 'fix' ? '要修正' : ''
