@@ -2,6 +2,12 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.21.8-beta（Claude）
+- v0.21.7 でも Mac で「script: tcgetattr/ioctl: Operation not supported on socket」が出ていたのを直した
+  - Mac では mkfifo の名前つきパイプも中身はソケットなので、script がエラーになっていた
+  - `/bin/sh -c 'sleep 2147483647 | (script …)'` の形にして、ふつうのパイプ（sleep の出力。何も流れてこない）を入力にした。script が終わったら `pkill -PIPE` で sleep も止める（`inTerminal`）
+  - `emptyInput`（mkfifo）はやめた。設定のテストが時間切れのときは、中の sleep や AI もまとめて止める
+
 ## 2026-11-30 v0.21.7-beta（Claude）
 - v0.21.6 で Mac だけ「script: tcgetattr/ioctl: Operation not supported on socket」で動かなかったのを直した
   - Node のパイプ（Mac ではソケット）を script の入力にすると、script がエラーになる
