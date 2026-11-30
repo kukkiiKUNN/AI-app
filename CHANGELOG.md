@@ -2,6 +2,12 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-12-01 v0.22.2-beta（Claude）
+- GAS をスプレッドシートとつながっていないプロジェクト（script.google.com で作ったもの）に貼ったとき、「Cannot read properties of null (reading 'getSheetByName')」で動かなかったのを直した
+  - つながっていないときは、「AI Team 製品コード」というスプレッドシートを自動で作って、スクリプト プロパティ `SHEET_ID` に覚える（gas/license.gs の `book()`）
+  - 管理者の画面に「シートを開く」ボタン（GAS の `list` が `sheetUrl` を返す。docs.google.com の URL のときだけ開く）
+  - **GAS 側の貼り直しとデプロイ（新バージョン）が必要**
+
 ## 2026-12-01 v0.22.1-beta（Claude）
 - 製品コードを動かしはじめた（settings.js の `licenseUrl` に GAS のウェブアプリの URL を入れた）
   - このバージョンから、製品コードか管理者キーを入れないと使えない（ロック画面の「管理者の人はこちら」から管理者キーで入れる）

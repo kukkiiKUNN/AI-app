@@ -66,6 +66,7 @@ $('lockAdminKey').onkeydown = (e) => { if (e.key === 'Enter') $('lockAdminGo').c
 
 // ===== 管理者：コードを作る =====
 let codes = null     // コードの一覧（管理者のときだけ）
+let sheetUrl = ''    // 記録しているスプレッドシート
 let made = []        // 今作ったコード
 
 async function adminLogin(key, button) {
@@ -74,6 +75,7 @@ async function adminLogin(key, button) {
   button.disabled = false
   if (r.ok) {
     codes = r.codes
+    sheetUrl = r.sheetUrl || ''
     await refresh()
   }
   return r
@@ -107,7 +109,7 @@ function renderAdmin() {
       <button class="set-btn main-btn" id="mkGo">コードを作る</button>
     </form>
     ${made.length ? `<div class="made-box"><b>作ったよ（シートにも入ったよ）</b><code>${made.map(esc).join('<br>')}</code><button type="button" id="madeCopy" class="set-btn">コピー</button></div>` : ''}
-    <div class="lic-head"><span>${list.length}個のコード</span><button id="adminReload" class="set-btn">更新</button><button id="adminOut" class="set-btn">管理者をやめる</button></div>
+    <div class="lic-head"><span>${list.length}個のコード</span>${/^https:\/\/docs\.google\.com\//.test(sheetUrl) ? '<button id="adminSheet" class="set-btn">シートを開く</button>' : ''}<button id="adminReload" class="set-btn">更新</button><button id="adminOut" class="set-btn">管理者をやめる</button></div>
     <div class="lic-list">${list.map((c) => `
       <div class="lic-item${c.active ? '' : ' off'}" data-code="${esc(c.code)}">
         <div class="lic-main"><code>${esc(c.code)}</code><small>${esc(c.memo) || 'メモなし'}・${esc(c.created)}</small></div>
@@ -135,7 +137,8 @@ function renderAdmin() {
     renderAdmin()
   }
   if ($('madeCopy')) $('madeCopy').onclick = () => copy(made.join('\n'), $('madeCopy'))
-  $('adminReload').onclick = async () => { const r = await window.api.admin('list'); if (r.ok) { codes = r.codes; renderAdmin() } else alertIn(r.error) }
+  if ($('adminSheet')) $('adminSheet').onclick = () => window.api.openUrl(sheetUrl)
+  $('adminReload').onclick = async () => { const r = await window.api.admin('list'); if (r.ok) { codes = r.codes; sheetUrl = r.sheetUrl || sheetUrl; renderAdmin() } else alertIn(r.error) }
   $('adminOut').onclick = async () => { await window.api.adminLogout(); codes = null; made = []; await refresh() }
 
   box.querySelectorAll('.lic-item').forEach((item) => {
@@ -170,6 +173,7 @@ async function refresh() {
   if (state.admin && !codes) {
     const r = await window.api.admin('list')
     codes = r.ok ? r.codes : []
+    sheetUrl = r.sheetUrl || ''
   }
   renderLicense()
   renderAdmin()

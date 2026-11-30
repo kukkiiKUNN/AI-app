@@ -1,5 +1,6 @@
 // AI Team の製品コードのサーバー（Google Apps Script）
-// スプレッドシートの「拡張機能 → Apps Script」に、このファイルをまるごと貼る
+// スプレッドシートの「拡張機能 → Apps Script」か、script.google.com で作ったプロジェクトに、このファイルをまるごと貼る
+// （スプレッドシートとつながっていないときは、「AI Team 製品コード」というスプレッドシートを自動で作って使う）
 // 管理者キーは「プロジェクトの設定 → スクリプト プロパティ」の ADMIN_KEY に入れる（ここには書かない）
 //
 // シート「codes」の列：
@@ -34,11 +35,24 @@ function reply(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON)
 }
 
+function book() {
+  // スプレッドシートの中で作った GAS なら、そのスプレッドシート
+  const here = SpreadsheetApp.getActiveSpreadsheet()
+  if (here) return here
+  // script.google.com で作った GAS なら、自分でスプレッドシートを作って、その場所を覚えておく
+  const props = PropertiesService.getScriptProperties()
+  const id = props.getProperty('SHEET_ID')
+  if (id) return SpreadsheetApp.openById(id)
+  const made = SpreadsheetApp.create('AI Team 製品コード')
+  props.setProperty('SHEET_ID', made.getId())
+  return made
+}
+
 function sheet() {
-  const book = SpreadsheetApp.getActiveSpreadsheet()
-  let sh = book.getSheetByName(SHEET)
+  const b = book()
+  let sh = b.getSheetByName(SHEET)
   if (!sh) {
-    sh = book.insertSheet(SHEET)
+    sh = b.insertSheet(SHEET)
     sh.appendRow(HEAD)
     sh.setFrozenRows(1)
   }
@@ -82,7 +96,7 @@ function handle(data) {
   if (['list', 'create', 'update'].includes(action)) {
     const key = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY')
     if (!key || data.admin !== key) return { ok: false, error: '管理者キーがちがうよ' }
-    if (action === 'list') return { ok: true, codes: listCodes() }
+    if (action === 'list') return { ok: true, codes: listCodes(), sheetUrl: book().getUrl() }
     if (action === 'create') return createCodes(data)
     if (action === 'update') return updateCode(data)
   }
