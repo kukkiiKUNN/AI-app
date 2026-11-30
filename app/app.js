@@ -250,6 +250,14 @@ for (const who of ['claude', 'codex', 'gemini']) {
   })
 }
 
+// 見つからないときに、node の場所などのヒントを出す
+async function whyMissing(row) {
+  const w = await window.api.whereNode()
+  row.querySelector('.result').textContent =
+    `node: ${w.node || '見つからない'}\n` +
+    'インストール済みなのに見つからないときは、ターミナルで which と打って、出てきた場所を ⚙️ 動き方 の「コマンドの場所」に貼ってね'
+}
+
 async function checkAccounts() {
   for (const who of ['claude', 'codex', 'gemini']) {
     const row = $('acc-' + who)
@@ -263,10 +271,16 @@ async function checkAccounts() {
       row.querySelector('[data-do="test"]').classList.toggle('hidden', !r.installed)
       if (!r.installed) {
         state.className = 'state bad'
-        state.textContent = '❌ インストールされてない'
+        state.textContent = '❌ 見つからない（インストールしてない、または場所がわからない）'
+        whyMissing(row)
+      } else if (r.broken) {
+        state.className = 'state bad'
+        state.textContent = '⚠️ ' + r.detail
+        whyMissing(row)
       } else if (r.login === true) {
         state.className = 'state good'
         state.textContent = `✅ ログイン中 ${r.detail || ''} ・ ${r.version}`
+        row.querySelector('.result').textContent = ''
       } else if (r.login === false) {
         state.className = 'state bad'
         state.textContent = `⚠️ ログインしてない ・ ${r.version}`

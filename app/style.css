@@ -375,3 +375,5 @@ input, select {
   outline: none;
 }
 #page { width: 260px; }
+
+.form .hint code { background: #1b1f2b; padding: 1px 6px; border-radius: 4px; }

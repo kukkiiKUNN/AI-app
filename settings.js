@@ -23,6 +23,11 @@ module.exports = {
   geminiMode: 'plan',
   geminiModel: '',
 
+  // コマンドの場所（空なら自動で探す）。例: /Users/あなた/.nvm/versions/node/v26.12.1/bin/codex
+  claudePath: '',
+  codexPath: '',
+  agyPath: '',
+
   // 1人あたりの制限時間（分）
   timeLimit: 15,
 

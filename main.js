@@ -14,7 +14,8 @@ try { Object.assign(settings, JSON.parse(fs.readFileSync(saveFile, 'utf8'))) } c
 
 // 設定画面で変えられるもの
 const EDIT_KEYS = ['claudeMode', 'claudeModel', 'codexSandbox', 'codexModel',
-  'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github']
+  'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github',
+  'claudePath', 'codexPath', 'agyPath']
 
 // ===== PATH =====
 // アイコンから起動すると PATH が少ないので、CLIや node がありそうな場所を足す
@@ -52,6 +53,26 @@ for (const shellCmd of ['/bin/zsh -ilc "echo __PATH__$PATH"', '/bin/bash -lc "ec
       break
     }
   } catch {}
+}
+
+// コマンドの場所を探す（見つからなければ null）
+function findCmd(name) {
+  for (const dir of process.env.PATH.split(':')) {
+    const file = path.join(dir, name)
+    try { if (fs.statSync(file).isFile()) return file } catch {}
+  }
+  return null
+}
+
+// 設定で場所が指定されていればそれを使う。その場所のフォルダも PATH に足す（node が同じ所にあることが多い）
+function cmdFor(name) {
+  const custom = (settings[name + 'Path'] || '').trim()
+  if (custom) {
+    const dir = path.dirname(custom)
+    if (!process.env.PATH.split(':').includes(dir)) process.env.PATH = dir + ':' + process.env.PATH
+    return custom
+  }
+  return findCmd(name) || name
 }
 
 // ===== 窓 =====
@@ -120,9 +141,12 @@ function run(who, cmd, args, folder, onLine) {
       say(who, 'log', d.toString())
     })
     p.on('error', (e) => {
-      const msg = e.code === 'ENOENT'
-        ? `「${cmd}」が見つからないよ。⚙️ 設定 → アカウント でインストールしてね`
-        : e.message
+      let msg = e.message
+      if (e.code === 'ENOENT') {
+        msg = path.isAbsolute(cmd) && fs.existsSync(cmd)
+          ? `「${cmd}」はあるけど起動できなかったよ。node が見つからないのかも。⚙️ 設定 → アカウント を見てね`
+          : `「${path.basename(cmd)}」が見つからないよ。⚙️ 設定 → アカウント でインストールしてね`
+      }
       finish({ ok: false, text: '', error: msg })
     })
     p.on('close', (code) => {
@@ -164,7 +188,7 @@ async function askClaude(folder, prompt, again) {
 
   let answer = ''
   let claudeError = ''
-  const r = await run('claude', 'claude', args, folder, (line) => {
+  const r = await run('claude', cmdFor('claude'), args, folder, (line) => {
     let ev
     try { ev = JSON.parse(line) } catch { return say('claude', 'log', line) }
 
@@ -199,7 +223,7 @@ async function askCodex(folder, prompt) {
   if (settings.codexModel) args.push('--model', settings.codexModel)
   args.push(prompt)
 
-  const r = await run('codex', 'codex', args, folder, (line) => say('codex', 'log', line))
+  const r = await run('codex', cmdFor('codex'), args, folder, (line) => say('codex', 'log', line))
 
   let answer = r.text
   if (fs.existsSync(outFile)) {
@@ -221,7 +245,7 @@ async function askGemini(folder, prompt) {
   if (settings.geminiMode && settings.geminiMode !== 'default') args.push('--mode', settings.geminiMode)
   if (settings.geminiModel) args.push('--model', settings.geminiModel)
 
-  const r = await run('gemini', 'agy', args, folder, (line) => say('gemini', 'log', line))
+  const r = await run('gemini', cmdFor('agy'), args, folder, (line) => say('gemini', 'log', line))
 
   if (stopped) { say('gemini', 'state', 'idle'); return { ok: false } }
   if (!r.ok) { showFail('gemini', r.error); return { ok: false } }
@@ -381,13 +405,27 @@ function quick(cmd, args, seconds) {
 
 ipcMain.handle('check-account', async (e, who) => {
   const tool = TOOLS[who]
-  const v = await quick(tool.cmd, ['--version'], 15)
-  if (v.missing) return { installed: false }
+  const cmd = cmdFor(tool.cmd)
+  const v = await quick(cmd, ['--version'], 15)
+  if (v.missing) {
+    // ファイルはあるのに起動できない → たいてい node が見つからない
+    if (path.isAbsolute(cmd) && fs.existsSync(cmd)) {
+      return { installed: true, broken: true, where: cmd, version: '', login: null,
+        detail: `${cmd} はあるけど起動できない（node が見つからないかも）` }
+    }
+    return { installed: false }
+  }
 
-  const result = { installed: true, version: v.out.split('\n')[0], login: null, detail: '' }
+  // 「env: node: No such file or directory」→ codex はあるけど node がない
+  if (!v.ok && /env:.*node.*No such file/i.test(v.out)) {
+    return { installed: true, broken: true, where: cmd, version: '', login: null,
+      detail: `${cmd} はあるけど node が見つからない` }
+  }
+
+  const result = { installed: true, where: cmd, version: v.out.split('\n')[0], login: null, detail: '' }
 
   if (who === 'claude') {
-    const s = await quick('claude', ['auth', 'status', '--json'], 15)
+    const s = await quick(cmd, ['auth', 'status', '--json'], 15)
     try {
       const j = JSON.parse(s.out)
       result.login = !!(j.loggedIn ?? j.logged_in ?? j.authenticated)
@@ -398,7 +436,7 @@ ipcMain.handle('check-account', async (e, who) => {
     }
   }
   if (who === 'codex') {
-    const s = await quick('codex', ['login', 'status'], 15)
+    const s = await quick(cmd, ['login', 'status'], 15)
     result.login = s.ok
     result.detail = s.out.split('\n').pop()
   }
@@ -408,10 +446,13 @@ ipcMain.handle('check-account', async (e, who) => {
 
 ipcMain.handle('test-account', async (e, who) => {
   const tool = TOOLS[who]
-  const r = await quick(tool.cmd, tool.test, 120)
+  const r = await quick(cmdFor(tool.cmd), tool.test, 120)
   if (r.missing) return { ok: false, out: 'インストールされてないよ' }
   return { ok: r.ok, out: r.out.split('\n').slice(-8).join('\n') }
 })
+
+// 見つからないときのヒント用：node と PATH を教える
+ipcMain.handle('where-node', () => ({ node: findCmd('node'), path: process.env.PATH }))
 
 // ターミナルを開いてコマンドを打つ（ログインはブラウザが開くので、ターミナルでやる）
 ipcMain.handle('open-terminal', (e, who, what) => {

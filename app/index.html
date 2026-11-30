@@ -74,6 +74,11 @@
           <h3>全体</h3>
           <label>1人あたりの制限時間（分） <input data-key="timeLimit" type="number" min="1" max="120"></label>
           <label>修正の上限（はじめの値） <input data-key="maxFix" type="number" min="0" max="3"></label>
+          <h3>コマンドの場所（ふつうは空欄でOK）</h3>
+          <p class="hint">「見つからない」ときだけ、ターミナルで <code>which codex</code> と打って出てきた場所を貼ってね。</p>
+          <label>claude の場所 <input data-key="claudePath" placeholder="空欄で自動"></label>
+          <label>codex の場所 <input data-key="codexPath" placeholder="空欄で自動"></label>
+          <label>agy の場所 <input data-key="agyPath" placeholder="空欄で自動"></label>
           <label>アップデートを確認するGitHub <input data-key="github" placeholder="ユーザー名/リポジトリ名"></label>
         </div>
         <div class="up-msg" id="saveMsg"></div>
