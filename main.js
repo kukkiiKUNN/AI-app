@@ -470,12 +470,18 @@ function run(who, cmd, args, folder, onLine, extraEnv = {}) {
       clearTimeout(forceTimer)
       running = running.filter((run) => run !== child)
       if (rest) { all += rest; onLine(rest) }
-      if (code === 0 && !timedOut) return done({ ok: true, text: all, errText })
+      if (code === 0 && !timedOut) return done({ ok: true, text: all, errText, cmd, code })
       // エラーの最後のほうだけ見せる
       const tail = (errText.trim() || all.trim()).split('\n').slice(-12).join('\n')
       done({ ok: false, text: all, error: tail || `終了コード ${code} で止まったよ` })
     })
   })
+}
+
+// 返事が空っぽのとき、原因さがし用に「何を動かして、何が出たか」を見せる
+function emptyFail(who, r) {
+  const seen = [r.text, r.errText].filter(Boolean).join('\n').trim().split('\n').slice(-8).join('\n')
+  showFail(who, `返事が空っぽだったよ（何もできずに終わったみたい）\n動かしたもの: ${r.cmd || '?'}\n終わったときの番号: ${r.code ?? '?'}\n出てきた文: ${seen || '（なにもなし）'}`)
 }
 
 // 失敗したときに画面に出す
@@ -1444,7 +1450,7 @@ async function askPlain(who, folder, prompt, edit = null) {
   let answer = (r.text || '').trim()
   if (who === 'kimi') answer = answer.replace(/^• /gm, '')   // Kimi の段落の印をとる
   if (!r.ok) { showFail(who, r.error || r.errText); return { ok: false } }
-  if (!answer) { showFail(who, '返事が空っぽだったよ（何もできずに終わったみたい）'); return { ok: false } }
+  if (!answer) { emptyFail(who, r); return { ok: false } }
   say(who, 'answer', answer)
   say(who, 'state', 'done')
   return { ok: true, text: answer }
@@ -1473,7 +1479,7 @@ async function askCursor(folder, prompt, edit = null) {
   })
   if (stopped) { say('cursor', 'state', 'idle'); return { ok: false } }
   if (!r.ok || failed) { showFail('cursor', failed || r.error); return { ok: false } }
-  if (!answer.trim()) { showFail('cursor', '返事が空っぽだったよ（何もできずに終わったみたい）'); return { ok: false } }
+  if (!answer.trim()) { emptyFail('cursor', r); return { ok: false } }
   say('cursor', 'answer', answer)
   say('cursor', 'state', 'done')
   return { ok: true, text: answer }
