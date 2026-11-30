@@ -91,40 +91,20 @@ AIがうまく動かないときは、カードに赤いメッセージが出る
 
 ## 5. アップデート機能
 
-右上の **バージョン表示（v1.0.0）** を押すと、GitHubに新しいリリースがないか確認できる。
-起動したときにもこっそり確認して、新しいのがあれば「🎉 v1.1.0 が出たよ」と光る。
+右上の **バージョン表示（v1.1.1 など）** を押すと、GitHubに新しいバージョンがないか確認できる。
+起動したときにもこっそり確認して、新しいのがあれば「🎉 v○○ が出たよ」と光る。
 「更新する」→「再起動」で新しいバージョンになる。
 
-- `git clone` で入れた場合 → `git pull` で更新
-- zipで入れた場合 → GitHubからダウンロードして上書き
-- どっちも最後に `npm install` を自動でやる
-
-### 最初の準備（1回だけ）
-
-1. GitHubで新しいリポジトリ（例: `ai-team`）を作る
-2. `settings.js` の `github: 'kukkiiKUNN/AI-app'` を自分のものに書き換える
-3. このフォルダをGitHubに上げる
-
-```bash
-cd ~/Desktop/ai-team
-git init
-git add .
-git commit -m "v1.0.0"
-git branch -M main
-git remote add origin https://github.com/kukkiiKUNN/AI-app.git
-git push -u origin main
-```
-
-4. 最初のリリースを作る（GitHubのページで Releases → 「Draft a new release」→ タグ `v1.0.0`）
+しくみ：GitHub（kukkiiKUNN/AI-app）の main ブランチにある `package.json` のバージョンが、
+今のアプリより新しければ「アップデートあり」になる。更新内容には最新のコミットの説明が出るよ。
 
 ### 新しいバージョンを出すとき
 
 1. コードを直す
-2. `package.json` の `"version"` を上げる（例: `1.0.0` → `1.1.0`）
-3. コミットしてプッシュ
-4. リリースを作る（タグは `v1.1.0` みたいに `v` + バージョン）
-   - GitHubのページから作ってもいいし、`gh`（GitHub CLI）があれば `npm run release` だけでOK
-   - リリースの説明文が、アプリの更新画面にそのまま出るよ
+2. `package.json` の `"version"` を上げる（例: `1.1.1` → `1.2.0`）
+3. コミットして main に push
+
+これだけ。リリースを作る必要はないよ。
 
 ### 自分だけの設定
 

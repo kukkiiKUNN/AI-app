@@ -429,31 +429,38 @@ function command(cmd, args, folder) {
 
 ipcMain.handle('version', () => myVersion)
 
+// GitHub の main ブランチの package.json を見て、新しいバージョンがあるか調べる
 ipcMain.handle('check-update', async () => {
   if (!settings.github || !settings.github.includes('/')) {
     return { error: '⚙️ 設定でGitHubのリポジトリを入れてね' }
   }
   try {
-    const res = await fetch(`https://api.github.com/repos/${settings.github}/releases/latest`, {
-      headers: { 'User-Agent': 'ai-team' },
-    })
-    if (res.status === 404) return { error: 'GitHubにまだリリースがないみたい' }
+    const head = { 'User-Agent': 'ai-team' }
+    const res = await fetch(`https://raw.githubusercontent.com/${settings.github}/main/package.json?t=${Date.now()}`, { headers: head })
+    if (res.status === 404) return { error: 'GitHubにまだアプリが上がってないみたい' }
     if (!res.ok) return { error: `確認できなかったよ（${res.status}）` }
-    const r = await res.json()
+    const latest = (await res.json()).version
+
+    // 最新のコミットの説明を「更新内容」として見せる
+    let notes = ''
+    try {
+      const c = await fetch(`https://api.github.com/repos/${settings.github}/commits/main`, { headers: head })
+      if (c.ok) notes = (await c.json()).commit.message
+    } catch {}
+
     return {
       now: myVersion,
-      latest: r.tag_name.replace(/^v/, ''),
-      tag: r.tag_name,
-      notes: r.body || '（説明なし）',
-      url: r.html_url,
-      hasNew: isNewer(r.tag_name, myVersion),
+      latest,
+      notes: notes || '（説明なし）',
+      url: `https://github.com/${settings.github}/commits/main`,
+      hasNew: isNewer(latest, myVersion),
     }
   } catch {
     return { error: 'ネットにつながらないみたい' }
   }
 })
 
-ipcMain.handle('do-update', async (e, tag) => {
+ipcMain.handle('do-update', async () => {
   const show = (text) => say('boss', 'update', text)
   const appDir = __dirname
   try {
@@ -462,9 +469,9 @@ ipcMain.handle('do-update', async (e, tag) => {
       show('GitHubから最新版を取ってきてる…（git pull）')
       await command('git', ['pull'], appDir)
     } else {
-      // zipで入れた場合は、リリースのファイルを上書き
+      // zipで入れた場合は、main の中身をダウンロードして上書き
       show('ダウンロード中…')
-      const res = await fetch(`https://codeload.github.com/${settings.github}/tar.gz/refs/tags/${tag}`)
+      const res = await fetch(`https://codeload.github.com/${settings.github}/tar.gz/refs/heads/main`)
       if (!res.ok) throw new Error(`ダウンロードできなかったよ（${res.status}）`)
       const file = path.join(os.tmpdir(), 'ai-team-update.tar.gz')
       fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()))

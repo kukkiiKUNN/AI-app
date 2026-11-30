@@ -1,11 +1,10 @@
 {
   "name": "ai-team",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Claude・Codex・Geminiにまとめて指示を出すMacアプリ",
   "main": "main.js",
   "scripts": {
     "start": "node node_modules/electron/install.js && electron .",
-    "release": "gh release create v$(node -p \"require('./package.json').version\") --generate-notes",
     "make-app": "bash make-app.sh"
   },
   "dependencies": {

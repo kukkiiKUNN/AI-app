@@ -184,7 +184,7 @@ $('upGo').onclick = async () => {
 
   $('upGo').disabled = true
   $('upClose').disabled = true
-  const r = await window.api.doUpdate(update.tag)
+  const r = await window.api.doUpdate()
   $('upClose').disabled = false
   $('upGo').disabled = false
   if (r.ok) {
