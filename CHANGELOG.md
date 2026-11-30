@@ -2,6 +2,10 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.21.1-beta（Claude）
+- Kimi Code（2.x）に合わせて直した：画面なしは `kimi -p "…"` だけ（`--print` や `--final-message-only` は今の版にはない）。返事の段落の「• 」をとる。テストも同じ
+- Kimi のインストール先 `~/.kimi-code/bin` を、コマンドを探す場所に足した（アイコンから起動しても見つかるように）
+
 ## 2026-11-30 v0.21.0-beta（Claude）
 - **AIを4つ追加**：GitHub Copilot CLI（`copilot`）・Cursor CLI（`cursor-agent`）・Qwen Code（`qwen`）・Kimi Code（`kimi`）
   - main.js：`agentNames` に追加。Copilot・Qwen・Kimi は `PLAIN`（画面なしで動かして、出た文が返事）、Cursor は Claude と同じ stream-json の `askCursor`

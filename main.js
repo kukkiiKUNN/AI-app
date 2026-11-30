@@ -77,6 +77,7 @@ const places = [
   path.join(home, '.claude/local'),
   path.join(home, '.npm-global/bin'),
   path.join(home, '.openclaw/tools/node/bin'),   // OpenClaw が入れた node
+  path.join(home, '.kimi-code/bin'),             // Kimi Code のインストール先
   path.join(home, '.volta/bin'),
   path.join(home, '.fnm/aliases/default/bin'),
   path.join(home, '.local/share/fnm/aliases/default/bin'),
@@ -1405,9 +1406,10 @@ const PLAIN = {
   },
   kimi: {
     cmd: 'kimi',
-    // Kimi は画面なしだと、いつも自動で許可するモード（読むだけにはできないので、指示文で伝える）
+    // Kimi Code は -p で画面なし。いつも自動で許可するモード（読むだけにはできないので、指示文で伝える）
+    // 返事は stdout に「• 」つきの段落で出る（考え中の様子は stderr）
     args(prompt) {
-      const a = ['--print', '-p', prompt, '--output-format', 'text', '--final-message-only']
+      const a = ['-p', prompt]
       if (opt('kimiModel')) a.push('--model', opt('kimiModel'))
       return a
     },
@@ -1421,7 +1423,8 @@ async function askPlain(who, folder, prompt, edit = null) {
     findEta(who, line)
   })
   if (stopped) { say(who, 'state', 'idle'); return { ok: false } }
-  const answer = (r.text || '').trim()
+  let answer = (r.text || '').trim()
+  if (who === 'kimi') answer = answer.replace(/^• /gm, '')   // Kimi の段落の印をとる
   if (!r.ok) { showFail(who, r.error || r.errText); return { ok: false } }
   if (!answer) { showFail(who, '返事が空っぽだったよ（何もできずに終わったみたい）'); return { ok: false } }
   say(who, 'answer', answer)
@@ -1682,7 +1685,7 @@ const TOOLS = {
     install: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash',
     login: 'kimi login',
     logout: 'kimi',
-    test: ['--print', '-p', '「OK」とだけ返事して', '--output-format', 'text', '--final-message-only'],
+    test: ['-p', '「OK」とだけ返事して'],
     usage: 'kimi',
   },
 }
