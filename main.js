@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker, safeStorage } = require('electron')
 const { spawn, execSync } = require('child_process')
 const { randomUUID } = require('crypto')
 const path = require('path')
@@ -59,7 +59,7 @@ if (!styles.includes(settings.characterStyle)) settings.characterStyle = 'mini'
 
 // 設定画面で変えられるもの
 const EDIT_KEYS = ['claudeMode', 'claudeModel', 'claudeEffort', 'codexSandbox', 'codexModel', 'codexEffort',
-  'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github',
+  'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github', 'fixMode', 'fixMailFrom', 'fixMailTo',
   'claudePath', 'codexPath', 'agyPath', 'claudeLevel', 'codexLevel', 'geminiLevel', ...Object.keys(defaultRoles), 'characterStyle']
 
 // ===== PATH =====
@@ -666,7 +666,7 @@ ipcMain.handle('answer-approval', (e, id, allow) => {
   waiting.delete(id)
   w.answer({ allow: Boolean(allow), message: allow ? '' : 'アプリで「拒否」されたよ' })
   say('boss', 'approval-done', { id, allow: Boolean(allow) })
-  if (allow) say('claude', 'doing', '許可されたので続けてる…')
+  if (allow && !w.info.reviewFix) say('claude', 'doing', '許可されたので続けてる…')
   return true
 })
 
@@ -677,6 +677,36 @@ function denyAllWaiting(message = '作業が止まったよ') {
     say('boss', 'approval-done', { id, allow: false })
   }
   waiting.clear()
+}
+
+async function sendFixMail(info) {
+  const { fixMailFrom: from, fixMailTo: to } = settings
+  if (!from || !to || !settings.fixMailSecret) return
+  try {
+    const key = safeStorage.decryptString(Buffer.from(settings.fixMailSecret, 'base64'))
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': info.id },
+      body: JSON.stringify({
+        from, to: [to], subject: 'AI Team — 修正するか確認してください',
+        text: 'レビューで修正が必要と判断されました。AI Teamのお知らせを開いて「修正する」か「修正しない」を選んでください。',
+      }),
+    })
+    if (!response.ok) throw new Error()
+  } catch {
+    say('boss', 'notify', { id: randomUUID(), kind: 'mail-error', folder: info.folder,
+      detail: 'メール設定を確認してね。修正するかどうかはアプリから回答できるよ。' })
+  }
+}
+
+function confirmFix(folder, agent, detail) {
+  return new Promise((resolve) => {
+    const info = { id: randomUUID(), agent, folder, detail, reviewFix: true }
+    waiting.set(info.id, { info, answer: ({ allow }) => resolve(allow) })
+    say('boss', 'step', 'fix-approval')
+    say('boss', 'approval', info)
+    void sendFixMail(info)
+  })
 }
 
 // ----- 止められたとき（Codex / Gemini は途中で聞けないので、通知だけ出す） -----
@@ -1191,6 +1221,7 @@ async function runSingle(agent, folder, request, page, visualAgent) {
 }
 
 async function runTeam(folder, request, page, maxFix, roles, skip = [], solo = null) {
+  const fixMode = settings.fixMode
   let { buildAgent, reviewAgent, visualAgent } = roles
   // 1人だけのときは、全部同じAIがやる
   if (solo) buildAgent = reviewAgent = visualAgent = solo
@@ -1246,6 +1277,14 @@ async function runTeam(folder, request, page, maxFix, roles, skip = [], solo = n
     }
     if (round === maxFix) return 'limit'
 
+    if (fixMode === 'ask') {
+      const detail = [review, visual].filter((item) => item.ok && needFix(item.text))
+        .map((item) => item.text.slice(0, 800)).join('\n\n')
+      const allowed = await confirmFix(folder, buildAgent, detail)
+      if (stopped) return 'stop'
+      if (!allowed) return 'fix-declined'
+    }
+
     // 3. 実装担当が修正
     say('boss', 'step', 'fix')
     say('boss', 'round', round + 1)
@@ -1263,6 +1302,7 @@ async function runTeam(folder, request, page, maxFix, roles, skip = [], solo = n
 ipcMain.handle('get-settings', () => {
   const now = {}
   for (const key of EDIT_KEYS) now[key] = settings[key]
+  now.hasFixMailKey = Boolean(settings.fixMailSecret)
   return now
 })
 
@@ -1273,6 +1313,26 @@ ipcMain.handle('save-settings', (e, values) => {
     else if (savedSettings[key] !== undefined) save[key] = settings[key]
   }
   const next = { ...settings, ...save }
+  if (!['auto', 'ask'].includes(next.fixMode)) throw new Error('修正の進め方を選んでね')
+  const email = /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/
+  if (next.fixMailFrom || next.fixMailTo) {
+    if (![next.fixMailFrom, next.fixMailTo].every((value) => typeof value === 'string' && email.test(value))) {
+      throw new Error('送信元と通知先のメールアドレスを確認してね')
+    }
+    const key = values?.fixMailKey
+    if (key) {
+      if (typeof key !== 'string' || !/^re_[a-zA-Z0-9_-]+$/.test(key) || !safeStorage.isEncryptionAvailable()) {
+        throw new Error('ResendのAPIキーまたはキーチェーンを確認してね')
+      }
+      save.fixMailSecret = safeStorage.encryptString(key).toString('base64')
+    } else if (settings.fixMailSecret) {
+      save.fixMailSecret = settings.fixMailSecret
+    } else {
+      throw new Error('メール通知にはResendのAPIキーが必要だよ')
+    }
+  } else {
+    save.fixMailSecret = ''
+  }
   if (!validRoles(teamRoles(next))) throw new Error('3つの担当にそれぞれ別のAIを選んでね')
   if (!styles.includes(next.characterStyle)) throw new Error('キャラクターの見た目を選び直してね')
   writeJson(saveFile, save)

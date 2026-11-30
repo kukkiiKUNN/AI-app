@@ -93,6 +93,17 @@
           <h3>全体</h3>
           <label>1人あたりの制限時間（分） <input data-key="timeLimit" type="number" min="1" max="120"></label>
           <label>修正の上限（はじめの値） <input data-key="maxFix" type="number" min="0" max="3"></label>
+          <h3>レビューで修正が必要なとき</h3>
+          <label>修正の進め方
+            <select data-key="fixMode">
+              <option value="auto">自動で修正担当に回す</option>
+              <option value="ask">アプリで確認してから修正する</option>
+            </select>
+          </label>
+          <label>送信元メール <input data-key="fixMailFrom" type="email" placeholder="Resendで送信できるアドレス"></label>
+          <label>通知先メール <input data-key="fixMailTo" type="email"></label>
+          <label>Resend APIキー <input id="fixMailKey" type="password" autocomplete="off"></label>
+          <p class="hint">メール通知を使う場合は3項目を設定してね。確認時に、AI Teamを開いて回答する案内が届くよ。</p>
           <h3>コマンドの場所（ふつうは空欄でOK）</h3>
           <p class="hint">「見つからない」ときだけ、ターミナルで <code>which codex</code> と打って出てきた場所を貼ってね。</p>
           <label>claude の場所 <input data-key="claudePath" placeholder="空欄で自動"></label>
@@ -266,6 +277,12 @@
     </footer>
   </section>
 
+  <aside id="sideMenu" aria-label="左メニュー">
+    <svg id="sideShape" aria-hidden="true"><path></path></svg>
+    <h2 id="sideMenuTitle" hidden>メニュー</h2>
+    <button id="sideGrip" type="button" class="ghost" aria-controls="sideMenuTitle" aria-expanded="false" aria-label="左メニューを開く">›</button>
+  </aside>
+  <script type="module" src="side-menu.js"></script>
   <script type="module" src="app.js"></script>
 </body>
 </html>

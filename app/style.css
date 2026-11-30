@@ -764,3 +764,21 @@ footer textarea::placeholder { color: #8a94ab; }
 /* できたばかりのときは付せんの黄色で目立たせる（押したら戻る） */
 .site-btn.fresh { background: var(--signal); color: var(--signal-ink); box-shadow: 0 2px 0 #c9a21d, 0 8px 24px rgba(3, 7, 18, .4); }
 .site-btn.fresh:hover { background: #ffdb5c; }
+
+/* プロジェクトに参加するAIと左端のメニュー */
+.project-team { grid-column: 1 / -1; display: flex; gap: 6px; }
+.project-team span {
+  display: grid; place-items: center; width: 25px; height: 25px;
+  border: 1px solid var(--agent-color); border-radius: 7px;
+  background: var(--paper); font: 700 12px var(--round); color: var(--ink);
+}
+.project-team img { width: 21px; height: 21px; border-radius: 5px; }
+#sideMenu { position: fixed; z-index: 8; left: 0; top: 52px; bottom: 0; width: 0; }
+#sideShape { position: absolute; inset: 0 auto 0 0; width: 255px; height: 100%; pointer-events: none; }
+#sideShape path { fill: var(--night-2); stroke: var(--night-line); stroke-width: 1px; }
+#sideMenuTitle { position: absolute; top: 24px; left: 24px; color: var(--night-text); font: 700 17px var(--round); }
+#sideGrip {
+  position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 24px; height: 64px;
+  padding: 0; border-radius: 0 11px 11px 0; color: var(--night-text); font-size: 21px;
+  background: var(--night-3); border-color: var(--night-line); cursor: ew-resize; touch-action: none;
+}

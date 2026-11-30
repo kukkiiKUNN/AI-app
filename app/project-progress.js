@@ -13,6 +13,7 @@ const ACTIVE_PHASE = {
   build: '実装中',
   review: 'レビュー・画面チェック中',
   fix: '指摘を修正中',
+  'fix-approval': '修正しますか？',
   single: '個別依頼に対応中',
   stopping: '停止処理中',
 }
@@ -22,6 +23,7 @@ const END = {
   'single-finish': ['success', '個別完了', '個別依頼に対応済み'],
   half: ['warning', '要確認', '片方のレビューが失敗したよ'],
   limit: ['warning', '要確認', '修正の上限に達したよ'],
+  'fix-declined': ['halted', '停止', '修正せずに停止したよ'],
   stop: ['halted', '停止', '作業を停止したよ'],
   error: ['failed', '失敗', '詳細の作業ログを確認してね'],
   interrupted: ['halted', '中断', '前回の作業は途中で終わったよ'],
@@ -56,6 +58,7 @@ export function renderProjectProgress(entry, project, roles, active) {
   const { step, agent, complete, phase, round, people } = project
   const name = PEOPLE[agent]?.name
   const [state, text, description] = Object.hasOwn(END, step) ? END[step] :
+    active && step === 'fix-approval' ? ['warning', '回答待ち', ACTIVE_PHASE[step]] :
     active ? ['running', step === 'stopping' ? '停止中' : '進行中', ACTIVE_PHASE[step] || '実行を準備中'] :
       step ? END.interrupted : ['idle', '未実行', '']
 

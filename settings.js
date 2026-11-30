@@ -48,6 +48,9 @@ module.exports = {
 
   // レビューで直す回数の上限（初期値）
   maxFix: 2,
+  fixMode: 'auto',
+  fixMailFrom: '',
+  fixMailTo: '',
 
   // ----- 各AIに渡す指示文 -----
 

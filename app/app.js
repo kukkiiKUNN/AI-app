@@ -11,6 +11,8 @@ const STEP_TEXT = {
   ask: '依頼を送っています',
   finish: '依頼完了。レビューも通ったよ',
   limit: '修正の上限に達したよ',
+  'fix-approval': '修正しますか？ お知らせから回答してね',
+  'fix-declined': '修正せずに停止したよ',
   stopping: '停止しています…',
   stop: '停止したよ',
   error: 'エラーで止まったよ。エージェントのログを確認してね',
@@ -19,7 +21,7 @@ const STEP_TEXT = {
 }
 const ORDER = ['ask', 'build', 'review', 'fix', 'finish']
 const PHASES = ['ask', 'build', 'review', 'fix', 'single']
-const END_STEPS = ['finish', 'half', 'limit', 'error', 'stop', 'single-finish']
+const END_STEPS = ['finish', 'half', 'limit', 'error', 'stop', 'single-finish', 'fix-declined']
 const projects = new Map()
 const cards = {}
 let current = null
@@ -29,6 +31,7 @@ let office = null
 let officeTried = false
 let characterStyle = 'mini'
 let roles = DEFAULT_ROLES
+let agentIcons = {}
 let modelOptions = null   // 各AIから取ってきたモデルの選択肢
 let defaults = {}         // ⚙️ 設定の標準値
 
@@ -153,6 +156,7 @@ function addProject(folder) {
         <button role="menuitem" data-do="delete" class="more-danger">削除</button>
       </div>
     </div>
+    <div class="project-team" aria-label="使用するAI"></div>
     <span class="project-state"></span>
     <p class="project-work"></p>
     <div class="project-actions">
@@ -200,12 +204,34 @@ function addProject(folder) {
   project.team = { claude: 1, codex: 1, gemini: 1 }
   window.api.getProjectSettings(folder).then((s) => {
     project.team = s.team
+    renderProjectTeam(project)
     if (project === current) office?.setTeam(s.team)
   }).catch(() => {})
   projects.set(folder, project)
+  renderProjectTeam(project)
   $('projectList').append(entry)
   renderSummary(project)
   return project
+}
+
+function renderProjectTeam(project) {
+  const row = project.entry.querySelector('.project-team')
+  row.replaceChildren(...AGENTS.filter((who) => inTeam(project, who)).map((who) => {
+    const badge = document.createElement('span')
+    const name = PEOPLE[who].name
+    badge.style.setProperty('--agent-color', 'var(--' + who + ')')
+    badge.title = name
+    if (agentIcons[who]) {
+      const image = new Image()
+      image.src = agentIcons[who]
+      image.alt = name
+      badge.append(image)
+    } else {
+      badge.textContent = { claude: 'Cl', codex: 'Cx', gemini: 'G' }[who]
+      badge.setAttribute('aria-label', name)
+    }
+    return badge
+  }))
 }
 
 function renderSummary(project) {
@@ -419,7 +445,11 @@ function renderButtons() {
 window.api.onMessage(({ who, type, data }) => {
   if (who === 'boss') {
     if (type === 'usage') return showUsage(data)
-    if (type === 'approval') return addNote({ ...data, kind: 'approval' })
+    if (type === 'approval') {
+      addNote({ ...data, kind: 'approval' })
+      if (data.reviewFix && $('setBox').classList.contains('hidden')) $('bellPanel').classList.remove('hidden')
+      return
+    }
     if (type === 'approval-done') return answeredNote(data.id, data.allow)
     if (type === 'notify') return addNote(data)
     if (type === 'update') return ($('upMsg').textContent = data)
@@ -767,6 +797,8 @@ async function loadSettings() {
   document.querySelectorAll('[data-key]').forEach((el) => {
     if (s[el.dataset.key] !== undefined) el.value = s[el.dataset.key]
   })
+  $('fixMailKey').value = ''
+  $('fixMailKey').placeholder = s.hasFixMailKey ? '登録済み（変更するときだけ入力）' : ''
   defaults = s
   fillSettingsModels()
   showLevelHints()
@@ -794,16 +826,20 @@ $('setSave').onclick = async () => {
   document.querySelectorAll('[data-key]').forEach((el) => {
     values[el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value.trim()
   })
+  values.fixMailKey = $('fixMailKey').value.trim()
   $('setSave').disabled = true
   try {
     const saved = await window.api.saveSettings(values)
     if (!saved) throw new Error('保存できませんでした')
+    $('fixMailKey').value = ''
+    $('fixMailKey').placeholder = values.fixMailFrom ? '登録済み（変更するときだけ入力）' : ''
+    delete values.fixMailKey
     applySettings(values)
     $('maxFix').value = String(values.maxFix)
     $('saveMsg').textContent = '✅ 保存したよ'
     checkUpdate(false)
-  } catch {
-    $('saveMsg').textContent = '設定を保存できなかったよ。入力内容を確認してね。'
+  } catch (error) {
+    $('saveMsg').textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
   } finally {
     $('setSave').disabled = false
   }
@@ -1081,6 +1117,7 @@ $('projSave').onclick = async () => {
     if (projMode === 'edit') {
       if (!await window.api.saveProjectSettings(editProject.folder, values)) throw new Error('保存できなかったよ')
       editProject.team = (await window.api.getProjectSettings(editProject.folder)).team
+      renderProjectTeam(editProject)
       if (editProject === current) { office?.setTeam(editProject.team); renderAppearance() }
       renderSummary(editProject)
       $('projBox').classList.add('hidden')
@@ -1100,6 +1137,7 @@ $('projSave').onclick = async () => {
     await window.api.saveProjectSettings(folder, values)
     const project = addProject(folder)
     project.team = values.team
+    renderProjectTeam(project)
     $('projBox').classList.add('hidden')
     openProject(project)
   } catch (error) {
@@ -1242,6 +1280,8 @@ function projectName(folder) {
 
 function noteTitle(n) {
   const who = PEOPLE[n.agent]?.name || ''
+  if (n.reviewFix) return '修正しますか？'
+  if (n.kind === 'mail-error') return '通知メールを送れなかったよ'
   if (n.kind === 'approval') return who + 'が「やっていい？」って聞いてるよ'
   if (n.kind === 'blocked') return who + 'が止められた操作があるよ'
   if (n.kind === 'done') return '依頼が終わったよ'
@@ -1331,7 +1371,7 @@ function renderBell() {
     item.querySelector('.note-title').textContent = noteTitle(n)
     item.querySelector('.note-sub').textContent =
       `${projectName(n.folder)} ・ ${time.getHours()}:${String(time.getMinutes()).padStart(2, '0')}` +
-      (n.kind === 'approval' && n.answered ? (n.allow ? ' ・ 許可した' : ' ・ 拒否した') : '')
+      (n.kind === 'approval' && n.answered ? (n.reviewFix ? (n.allow ? ' ・ 修正する' : ' ・ 修正しない') : (n.allow ? ' ・ 許可した' : ' ・ 拒否した')) : '')
     item.querySelector('.note-detail').textContent = n.detail || ''
     const btns = item.querySelector('.note-btns')
     if (waitingNow) btns.append(...approvalButtons(n))
@@ -1348,11 +1388,11 @@ function renderBell() {
 function approvalButtons(n) {
   const yes = document.createElement('button')
   yes.className = 'main small'
-  yes.textContent = '許可'
+  yes.textContent = n.reviewFix ? '修正する' : '許可'
   yes.onclick = () => window.api.answerApproval(n.id, true)
   const no = document.createElement('button')
   no.className = 'ghost small'
-  no.textContent = '拒否'
+  no.textContent = n.reviewFix ? '修正しない' : '拒否'
   no.onclick = () => window.api.answerApproval(n.id, false)
   return [yes, no]
 }
@@ -1412,6 +1452,7 @@ function renderApprovals() {
       const div = document.createElement('div')
       div.className = 'approval'
       div.innerHTML = '<b>✋ やっていい？</b><code></code><div class="approval-btns"></div>'
+      if (n.reviewFix) div.querySelector('b').textContent = '修正しますか？'
       div.querySelector('code').textContent = n.detail
       div.querySelector('.approval-btns').append(...approvalButtons(n))
       return div
@@ -1451,6 +1492,8 @@ setInterval(() => {
 
 // ===== アカウントのアイコン（Mac に入っている各アプリのアイコン） =====
 window.api.agentIcons().then((icons) => {
+  agentIcons = icons || {}
+  for (const project of projects.values()) renderProjectTeam(project)
   for (const who of AGENTS) {
     if (!icons?.[who]) continue
     const face = $('acc-' + who)?.querySelector('.face')
