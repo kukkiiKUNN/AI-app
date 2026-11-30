@@ -2,6 +2,11 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.10.1-beta（Claude）
+- **修正：起動して数秒でアプリが落ちる**（macOS 27.3 / Electron 45.5.0、EXC_BREAKPOINT、ThreadPoolForegroundWorker の中で NSImage / UniformTypeIdentifiers）
+  - 原因は v0.9.0-beta で入れた `app.getFileIcon`（アカウントのアイコン）。**`app.getFileIcon` は使わないこと**
+  - かわりに、アプリの `Contents/Info.plist` の `CFBundleIconFile` から .icns を見つけて、Mac の `sips` で PNG（64px）にして読む（`iconOf`）。アプリの外のコマンドなので、失敗しても落ちない。.icns がないアプリは文字の丸のまま
+
 ## 2026-11-30 v0.10.0-beta（Claude）
 - **デザインを作り直し**（機能とHTMLのクラス名・IDはそのまま）
   - テーマ「夜のオフィスと、机の上の書類」：まわりと3Dは夜の紺、読む・書くところは明るい紙、一番大事なボタンだけ付せんの黄色

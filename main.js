@@ -669,6 +669,27 @@ const APP_PLACES = {
   codex: ['Codex.app', 'ChatGPT.app'],
   gemini: ['Antigravity.app', 'Google Antigravity.app', 'Gemini.app'],
 }
+// アプリの中のアイコンファイル（.icns）を、Mac の sips で PNG にして読む
+// ※ app.getFileIcon は起動直後にアプリが落ちることがあったので使わない
+async function iconOf(who, appFile) {
+  const plist = path.join(appFile, 'Contents', 'Info.plist')
+  const r = await quick('plutil', ['-extract', 'CFBundleIconFile', 'raw', '-o', '-', plist], 10)
+  let name = r.ok ? r.out.trim() : ''
+  if (!name) return null
+  if (!name.endsWith('.icns')) name += '.icns'
+  const icns = path.join(appFile, 'Contents', 'Resources', name)
+  if (!fs.existsSync(icns)) return null
+  const dir = path.join(app.getPath('userData'), 'icons')
+  fs.mkdirSync(dir, { recursive: true })
+  const png = path.join(dir, who + '.png')
+  try {
+    await command('sips', ['-s', 'format', 'png', '-Z', '64', icns, '--out', png], dir)
+    return 'data:image/png;base64,' + fs.readFileSync(png).toString('base64')
+  } catch {
+    return null
+  }
+}
+
 ipcMain.handle('agent-icons', async () => {
   const out = {}
   for (const [who, names] of Object.entries(APP_PLACES)) {
@@ -676,10 +697,8 @@ ipcMain.handle('agent-icons', async () => {
     for (const name of names) {
       const file = [path.join('/Applications', name), path.join(os.homedir(), 'Applications', name)].find((f) => fs.existsSync(f))
       if (!file) continue
-      try {
-        out[who] = (await app.getFileIcon(file, { size: 'large' })).toDataURL()
-        break
-      } catch {}
+      try { out[who] = await iconOf(who, file) } catch {}
+      if (out[who]) break
     }
   }
   return out

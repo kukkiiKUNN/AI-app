@@ -74,6 +74,8 @@
 
 ## 注意
 
+- `app.getFileIcon` は使わない（macOS で起動直後にアプリが落ちた。v0.10.1-beta）
+
 - `node_modules/`, `my-settings.js`, `.ai-team/` はコミットしない（.gitignore 済み）
 - node や CLI がふつうと違う場所に入っている Mac もあるので、CLI の場所を探す処理（main.js の PATH 部分）を消さないこと
 - 個人向けの Gemini CLI は 2026年6月に終了したので、Gemini 担当は `agy`（Antigravity CLI）を使う
