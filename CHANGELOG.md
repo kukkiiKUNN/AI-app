@@ -2,6 +2,12 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.21.2-beta（Claude）
+- **有料プランのみのAIに黄色い札**：Claude・Qwen・Kimi（office.js の `PEOPLE` の `paid: true`）
+  - 設定の AIの連携の名前の横に「有料プランのみ」、プロジェクトの編成のAIの一覧に「有料のみ」
+  - Claude Code は無料プランでは使えない。Kimi Code は Plus 以上の会員プラン。Qwen Code は無料枠（Qwen OAuth）が2026年4月15日に終わったので、Coding Plan かAPIキーが必要
+  - Codex・Gemini（Antigravity）・Copilot・Cursor は無料プランでも使える（回数は少ない）
+
 ## 2026-11-30 v0.21.1-beta（Claude）
 - Kimi Code（2.x）に合わせて直した：画面なしは `kimi -p "…"` だけ（`--print` や `--final-message-only` は今の版にはない）。返事の段落の「• 」をとる。テストも同じ
 - Kimi のインストール先 `~/.kimi-code/bin` を、コマンドを探す場所に足した（アイコンから起動しても見つかるように）

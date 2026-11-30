@@ -1146,3 +1146,10 @@ footer textarea::placeholder { color: #8a94ab; }
 @keyframes pa-in { from { opacity: 0; transform: translateY(-8px) scaleY(.85); } }
 @media (prefers-reduced-motion: reduce) { .pa-row.enter { animation: none; } .zone { transition: none; } }
 #projBox .modal-card > * { flex-shrink: 0; }
+
+/* 有料プランのみの札 */
+.paid-tag {
+  display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px; vertical-align: 2px;
+  background: #ffd23f; color: #3d2f00; font: 700 10.5px var(--round); letter-spacing: 0; white-space: nowrap;
+}
+.ai-chip .paid-tag { margin-left: 2px; padding: 0 6px; font-size: 9.5px; vertical-align: 0; }

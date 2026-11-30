@@ -1367,12 +1367,15 @@ function takeRole(who, role) {
   else projRoles[role] = projRoles[role].filter((x) => x !== who)
 }
 
+// 有料プランのみのAIにつける札
+const paidTag = (who) => PEOPLE[who].paid ? '<span class="paid-tag" title="無料プランでは使えないよ">有料のみ</span>' : ''
+
 function chipHtml(who, where) {
   const color = '#' + PEOPLE[who].color.toString(16).padStart(6, '0')
   const bad = aiReady[who] === false
   const remove = where ? `<span class="chip-x" role="button" tabindex="-1" aria-label="${PEOPLE[who].name} を外す" data-remove="${where}">×</span>` : ''
   return `<button type="button" class="ai-chip${bad ? ' bad' : ''}" draggable="${!bad}" data-who="${who}" data-from="${where || ''}" style="--c:${color}">
-    ${aiIconHtml(who)}<span class="chip-name">${PEOPLE[who].name}</span>${remove}</button>`
+    ${aiIconHtml(who)}<span class="chip-name">${PEOPLE[who].name}</span>${where ? '' : paidTag(who)}${remove}</button>`
 }
 
 function renderZones() {

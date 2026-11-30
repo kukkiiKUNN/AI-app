@@ -12,14 +12,15 @@ const SEATS = {
 const DEFAULT_ROLES = { build: 'claude', review: ['codex'], visual: ['gemini'] }
 
 // 使えるAI（色は3Dの社員・タブ・アイコンの色）
+// paid: true = 有料プランのみ（無料プランでは使えない）
 export const PEOPLE = {
-  claude: { name: 'Claude', job: SEATS.build.job, color: 0xd97757 },
+  claude: { name: 'Claude', job: SEATS.build.job, color: 0xd97757, paid: true },
   codex: { name: 'Codex', job: SEATS.review.job, color: 0x10a37f },
   gemini: { name: 'Gemini', job: SEATS.visual.job, color: 0x5b8cff },
   copilot: { name: 'Copilot', job: '', color: 0x8b5cf6 },
   cursor: { name: 'Cursor', job: '', color: 0xb8c0cc },
-  qwen: { name: 'Qwen', job: '', color: 0xec4899 },
-  kimi: { name: 'Kimi', job: '', color: 0x22c5dd },
+  qwen: { name: 'Qwen', job: '', color: 0xec4899, paid: true },
+  kimi: { name: 'Kimi', job: '', color: 0x22c5dd, paid: true },
 }
 
 // 確認の担当がたくさんいるときの席（左が1つ目の確認、右が2つ目の確認）
