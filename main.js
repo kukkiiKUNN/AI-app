@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker, safeStorage } = require('electron')
-const { spawn, execSync, execFile } = require('child_process')
+const { spawn, execSync, execFile, execFileSync } = require('child_process')
 const { randomUUID } = require('crypto')
 const path = require('path')
 const fs = require('fs')
@@ -401,6 +401,19 @@ function inTerminal(cmd, args) {
   const line = [cmd, ...args].map((a) => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ')
   return ['script', ['-qec', line, '/dev/null']]
 }
+// script の入力用に「何も来ない入り口（名前つきパイプ）」を作る
+// （/dev/null だと「入力おわり」になり、Node のパイプだと Mac の script がエラーになる）
+let pipeNo = 0
+function emptyInput() {
+  const file = path.join(os.tmpdir(), `ai-team-input-${process.pid}-${++pipeNo}`)
+  try {
+    execFileSync('mkfifo', [file])
+    const fd = fs.openSync(file, 'r+')   // 読み書き両方で開くと、ずっと「入力おわり」にならない
+    return { fd, close() { try { fs.closeSync(fd) } catch {} try { fs.unlinkSync(file) } catch {} } }
+  } catch {
+    return { fd: 'ignore', close() {} }
+  }
+}
 // ターミナルの色や改行の記号をとる
 const cleanText = (text) => text.replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\^D|[\r\x04\x08]/g, '')
 
@@ -412,8 +425,10 @@ function run(who, cmd, args, folder, onLine, extraEnv = {}) {
 
     const group = process.platform !== 'win32'
     // 入力を「空っぽ（/dev/null）」にすると、script が「入力おわり（^D）」を送ってしまい
-    // Copilot・Cursor がすぐ終わる → 入力はつないだまま、何も送らない
-    const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: group, stdio: [terminal ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
+    // Copilot・Cursor がすぐ終わる → 何も来ない入り口をつなぐ
+    const input = terminal ? emptyInput() : { fd: 'ignore', close() {} }
+    const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: group, stdio: [input.fd, 'pipe', 'pipe'] })
+    p.on('close', () => input.close())
     let forceTimer
     const kill = (signal) => {
       if (!p.pid) return
@@ -1721,7 +1736,10 @@ function quick(cmd, args, seconds, terminal = false) {
   return new Promise((done) => {
     const wrapped = terminal && canWrap(cmd)
     if (wrapped) [cmd, args] = inTerminal(cmd, args)
-    const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, stdio: [wrapped ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
+    const input = wrapped ? emptyInput() : { fd: 'ignore', close() {} }
+    const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, stdio: [input.fd, 'pipe', 'pipe'] })
+    p.on('close', () => input.close())
+    p.on('error', () => input.close())
     let out = ''
     const timer = setTimeout(() => { out += '\n（時間切れ）'; p.kill() }, seconds * 1000)
     p.stdout.on('data', (d) => (out += d))

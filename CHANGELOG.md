@@ -2,6 +2,11 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.21.7-beta（Claude）
+- v0.21.6 で Mac だけ「script: tcgetattr/ioctl: Operation not supported on socket」で動かなかったのを直した
+  - Node のパイプ（Mac ではソケット）を script の入力にすると、script がエラーになる
+  - 名前つきパイプ（mkfifo）を読み書き両方で開いて入力にした（`emptyInput`）。何も来ないので「入力おわり」にもならない。終わったら消す
+
 ## 2026-11-30 v0.21.6-beta（Claude）
 - Copilot・Cursor がまだ空っぽで終わっていたのを直した
   - 原因：入力（stdin）を空っぽにしていたので、`script` が「入力おわり（^D）」を送り、AIがすぐ終わっていた
