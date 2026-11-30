@@ -38,15 +38,52 @@ function readRoles(settings) {
   return names.every((name) => AGENTS.includes(name)) && new Set(names).size === AGENTS.length ? selected : DEFAULT_ROLES
 }
 
+// 0人のAIをのぞいて担当を決めなおす（main.js の teamPlan と同じ考え方）
+function planRoles(selected, team = {}) {
+  const order = ['build', 'review', 'visual']
+  const here = AGENTS.filter((who) => (team[who] ?? 1) > 0)
+  const plan = {}
+  const used = new Set()
+  for (const role of order) {
+    const free = here.filter((who) => !used.has(who))
+    if (!free.length) break
+    const later = order.slice(order.indexOf(role) + 1).map((r) => selected[r])
+    const pick = free.includes(selected[role]) ? selected[role] : free.find((who) => !later.includes(who)) || free[0]
+    plan[role] = pick
+    used.add(pick)
+  }
+  const skip = order.filter((role) => !plan[role])
+  for (const role of skip) {
+    const rest = AGENTS.find((who) => !used.has(who))
+    plan[role] = rest
+    used.add(rest)
+  }
+  return { roles: plan, skip }
+}
+
 function projectRoles(project) {
-  return project === active && project.runRoles ? project.runRoles : roles
+  return project === active && project.runRoles ? project.runRoles : planRoles(roles, project?.team).roles
+}
+
+// このプロジェクトで使わない担当（build / review / visual）
+function skipRoles(project) {
+  return project === active && project.runSkip ? project.runSkip : planRoles(roles, project?.team).skip
+}
+
+// このプロジェクトでそのAIを使うか（0人なら使わない）
+function inTeam(project, who) {
+  return (project?.team?.[who] ?? 1) > 0
 }
 
 function statusText(project) {
   const team = projectRoles(project)
   const builder = PEOPLE[team.build].name
   if (project.step === 'build') return builder + 'が実装しています'
-  if (project.step === 'review') return PEOPLE[team.review].name + 'と' + PEOPLE[team.visual].name + 'がレビューしています'
+  if (project.step === 'review') {
+    const skip = skipRoles(project)
+    const names = ['review', 'visual'].filter((r) => !skip.includes(r)).map((r) => PEOPLE[team[r]].name)
+    return names.join('と') + 'がレビューしています'
+  }
   if (project.step === 'fix') return builder + 'が指摘を直しています'
   const name = PEOPLE[project.agent]?.name
   if (project.step === 'single') return name + 'が個別の依頼に対応しています'
@@ -252,6 +289,7 @@ for (const who of AGENTS) {
 
 function selectAgent(who) {
   if (!current || !cards[who]) return
+  if (!inTeam(current, who)) who = projectRoles(current).build   // 使わないAIは選べない
   current.selected = who
   for (const name of AGENTS) {
     cards[name].card.classList.toggle('hidden', who !== name)
@@ -271,7 +309,9 @@ function renderAgent(who) {
   c.tab.dataset.state = person.state
   c.chip.textContent = STATE_TEXT[person.state]
   const role = Object.keys(ROLE_KEYS).find((role) => projectRoles(current)[role] === who)
-  c.job.textContent = ROLE_LABELS[role] + ' 担当'
+  c.job.textContent = !inTeam(current, who) ? 'このプロジェクトでは使わない'
+    : skipRoles(current).includes(role) ? '担当なし' : ROLE_LABELS[role] + ' 担当'
+  c.tab.classList.toggle('hidden', !inTeam(current, who))
   c.doing.textContent = person.state === 'work' || person.state === 'error' ? person.doing : ''
   office?.setDoing(who, person.state === 'work' ? person.doing : '')
   office?.setState(who, person.state)
@@ -337,6 +377,7 @@ window.api.onMessage(({ who, type, data }) => {
   if (who === 'boss') {
     if (type === 'roles') {
       project.runRoles = readRoles(data)
+      project.runSkip = (data.skip || []).map((key) => key.replace('Agent', ''))
       if (project === current) renderAppearance()
       renderSummary(project)
     }
@@ -513,7 +554,12 @@ $('upGo').onclick = async () => {
 }
 
 // 起動したらバージョンを表示して、こっそり確認
-window.api.version().then((v) => ($('verBtn').textContent = 'v' + v))
+// バージョン表示。ベータ版のあいだは「BETA」の印をつける
+window.api.version().then((v) => {
+  const beta = v.includes('-beta')
+  $('verBtn').textContent = 'v' + v.replace('-beta', '') + (beta ? ' β' : '')
+  $('betaMark').classList.toggle('hidden', !beta)
+})
 checkUpdate(false)
 
 
@@ -864,7 +910,17 @@ function makeTeamRows(saved) {
       <label>モデル <select class="model"></select></label>
       ${who === 'gemini' ? '<div class="none">使用量の設定なし</div>' : '<label>使用量 <select class="effort"></select></label>'}`
     const count = row.querySelector('.count')
-    fillSelect(count, [['2', '2人'], ['3', '3人']], String(saved.team?.[who] || 1), [['1', '1人']])
+    const now = saved.team?.[who] ?? 1
+    if (projMode === 'new') {
+      // 0人（使わない）は作るときだけ選べる
+      fillSelect(count, [['1', '1人'], ['2', '2人'], ['3', '3人']], String(now), [['0', '0人（使わない）']])
+    } else if (now === 0) {
+      fillSelect(count, [], '0', [['0', '使わない']])
+      row.classList.add('off')
+    } else {
+      fillSelect(count, [['2', '2人'], ['3', '3人']], String(now), [['1', '1人']])
+    }
+    count.disabled = projMode !== 'new' && now === 0
 
     const model = row.querySelector('.model')
     const list = (modelOptions?.[who]?.models || []).map((m) => [m.id, m.name])
@@ -885,6 +941,15 @@ function makeTeamRows(saved) {
     }
     fillEffort()
     model.onchange = fillEffort
+    // 0人のときはモデルも選べなくする
+    const lock = () => {
+      const off = count.value === '0'
+      row.classList.toggle('off', off)
+      model.disabled = off
+      if (effort) effort.disabled = off
+    }
+    count.addEventListener('change', lock)
+    lock()
     return row
   })
   $('teamRows').replaceChildren(...rows)
@@ -933,13 +998,18 @@ $('teamBtn').onclick = () => current && openProjBox('edit', current)
 $('projSave').onclick = async () => {
   const button = $('projSave')
   const values = readTeamRows()
+  if (Object.values(values.team).every((n) => n === 0)) {
+    $('projMsg').textContent = '❌ 少なくとも1人は入れてね'
+    return
+  }
   button.disabled = true
   $('projMsg').textContent = ''
   try {
     if (projMode === 'edit') {
       if (!await window.api.saveProjectSettings(editProject.folder, values)) throw new Error('保存できなかったよ')
-      editProject.team = values.team
-      if (editProject === current) office?.setTeam(values.team)
+      editProject.team = (await window.api.getProjectSettings(editProject.folder)).team
+      if (editProject === current) { office?.setTeam(editProject.team); renderAppearance() }
+      renderSummary(editProject)
       $('projBox').classList.add('hidden')
       return
     }

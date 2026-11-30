@@ -561,3 +561,22 @@ input, select {
 .tag.helper .tag-select { font-size: 10px; padding: 2px 8px; opacity: .85; }
 .tag.helper .tag-bubble { font-size: 11px; max-width: 170px; }
 .proj-where.hidden { display: none; }
+
+/* 0人（使わない） */
+.tag.gone { display: none !important; }
+.team-row.off { opacity: .5; }
+.agent-tab.hidden { display: none; }
+
+/* ベータ版の印 */
+.beta-mark {
+  margin-left: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #f5b942, #ff7a59);
+  color: #1a0f08;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  vertical-align: 2px;
+}
+.beta-mark.hidden { display: none; }

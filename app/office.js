@@ -85,7 +85,8 @@ export class Office {
         x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
         y: 1 - ((event.clientY - rect.top) / rect.height) * 2,
       }, this.camera)
-      return ray.intersectObjects(seats, false)[0]?.object.userData.who
+      // 0人で消えている席は押せない
+      return ray.intersectObjects(seats.filter((seat) => seat.parent.visible), false)[0]?.object.userData.who
     }
 
     let press = null
@@ -377,8 +378,15 @@ export class Office {
       h.tag.remove()
     }
     this.helpers = []
+    // 0人のAIは席ごと消す
     for (const who in PEOPLE) {
-      const extra = Math.min(2, Math.max(0, (this.team[who] || 1) - 1))
+      const w = this.workers[who]
+      const here = (this.team[who] ?? 1) > 0
+      w.group.visible = here
+      w.tag.classList.toggle('gone', !here)
+    }
+    for (const who in PEOPLE) {
+      const extra = Math.min(2, Math.max(0, (this.team[who] ?? 1) - 1))
       for (let i = 0; i < extra; i++) this.helpers.push(this.makeHelper(who, i))
     }
   }

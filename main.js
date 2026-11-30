@@ -371,9 +371,36 @@ function cleanTeam(team) {
   const out = {}
   for (const who of agents) {
     const n = Number(team?.[who])
-    out[who] = Number.isInteger(n) && n >= 1 && n <= 3 ? n : 1
+    out[who] = Number.isInteger(n) && n >= 0 && n <= 3 ? n : 1
   }
+  // 全員0人はダメ。そのときは全員1人にもどす
+  if (agents.every((who) => out[who] === 0)) for (const who of agents) out[who] = 1
   return out
+}
+
+// 0人のAIをのぞいて、担当を決めなおす
+// 返すもの: roles（3つの席。使わないAIも見た目用に空いた席に入る）、skip（使わない担当）
+function teamPlan(roles, team) {
+  const order = ['buildAgent', 'reviewAgent', 'visualAgent']
+  const here = agents.filter((who) => team[who] > 0)
+  const plan = {}
+  const used = new Set()
+  for (const role of order) {
+    const free = here.filter((who) => !used.has(who))
+    if (!free.length) break
+    // 決めてある担当 → 後の担当が使わないAI → 残りのAI の順で選ぶ
+    const later = order.slice(order.indexOf(role) + 1).map((r) => roles[r])
+    const pick = free.includes(roles[role]) ? roles[role] : free.find((who) => !later.includes(who)) || free[0]
+    plan[role] = pick
+    used.add(pick)
+  }
+  const skip = order.filter((role) => !plan[role])
+  for (const role of skip) {
+    const rest = agents.find((who) => !used.has(who))
+    plan[role] = rest
+    used.add(rest)
+  }
+  return { roles: plan, skip }
 }
 
 ipcMain.handle('get-project-settings', (e, folder) => {
@@ -384,6 +411,14 @@ ipcMain.handle('get-project-settings', (e, folder) => {
 ipcMain.handle('save-project-settings', (e, folder, values) => {
   if (!validFolder(folder) || !values || typeof values !== 'object') return false
   const save = { team: cleanTeam(values.team) }
+  // 0人（使わない）にできるのは作るときだけ。あとから 0人⇔1人以上 は変えられない
+  const before = projectSets[folder]?.team
+  if (before) {
+    for (const who of agents) {
+      if (before[who] === 0) save.team[who] = 0
+      else if (save.team[who] === 0) save.team[who] = Math.max(1, before[who] || 1)
+    }
+  }
   for (const key of MODEL_KEYS) {
     // 空でない文字なら「このプロジェクトだけの設定」として覚える
     if (typeof values[key] === 'string' && values[key] !== '__default') save[key] = values[key].slice(0, 100)
@@ -729,6 +764,11 @@ ipcMain.handle('start', async (e, payload) => {
     return { ok: false, error: '依頼の内容や設定を確認してね' }
   }
 
+  const team = cleanTeam(projectSets[folder]?.team)
+  if (agent && team[agent] === 0) {
+    return { ok: false, error: `${agentNames[agent]}はこのプロジェクトでは使わない設定だよ` }
+  }
+
   active = true
   stopped = false
   // このプロジェクトだけのモデル・使用量
@@ -739,9 +779,11 @@ ipcMain.handle('start', async (e, payload) => {
   let step = 'error'
   try {
     for (const who of agent ? [agent] : agents) say(who, 'state', 'idle')
-    const roles = teamRoles(settings)
-    if (!agent) say('boss', 'roles', roles)
-    step = agent ? await runSingle(agent, folder, request, page, roles.visualAgent) : await runTeam(folder, request, page, maxFix, roles)
+    const plan = teamPlan(teamRoles(settings), team)
+    const roles = plan.roles
+    if (!agent) say('boss', 'roles', { ...roles, skip: plan.skip })
+    step = agent ? await runSingle(agent, folder, request, page, roles.visualAgent)
+      : await runTeam(folder, request, page, maxFix, roles, plan.skip)
   } catch (e) {
     if (!stopped) {
       if (agent) showFail(agent, e.message)
@@ -789,22 +831,28 @@ async function runSingle(agent, folder, request, page, visualAgent) {
   return result.ok ? 'single-finish' : 'error'
 }
 
-async function runTeam(folder, request, page, maxFix, { buildAgent, reviewAgent, visualAgent }) {
+async function runTeam(folder, request, page, maxFix, { buildAgent, reviewAgent, visualAgent }, skip = []) {
+  const useReview = !skip.includes('reviewAgent')   // 0人のAIの担当は飛ばす
+  const useVisual = !skip.includes('visualAgent')
+  const skipped = { ok: true, text: '', skipped: true }
+
   // 1. 実装
   say('boss', 'step', 'build')
   const builder = agentNames[buildAgent]
   let build = await askAgent(buildAgent, folder, settings.claudePrompt(request), 'build')
   if (stopped) return 'stop'
   if (!build.ok) return 'error'
+  // レビューする人がいなければ、実装したら完了
+  if (!useReview && !useVisual) return 'finish'
 
   for (let round = 0; round <= maxFix; round++) {
     // 2. コードと画面を同時にレビュー
     say('boss', 'step', 'review')
     say(buildAgent, 'state', 'wait')
     const [codeRun, screenRun] = await Promise.allSettled([
-      askAgent(reviewAgent, folder, settings.codexPrompt(request, build.text, builder), 'review'),
-      takeShot(folder, page, visualAgent).then((shot) => askAgent(visualAgent, folder,
-        settings.geminiPrompt(request, build.text, shot, builder, visualAgent), 'visual', shot)),
+      useReview ? askAgent(reviewAgent, folder, settings.codexPrompt(request, build.text, builder), 'review') : skipped,
+      useVisual ? takeShot(folder, page, visualAgent).then((shot) => askAgent(visualAgent, folder,
+        settings.geminiPrompt(request, build.text, shot, builder, visualAgent), 'visual', shot)) : skipped,
     ])
     if (stopped) return 'stop'
     if (codeRun.status === 'rejected') showFail(reviewAgent, codeRun.reason.message)
@@ -816,8 +864,8 @@ async function runTeam(folder, request, page, maxFix, { buildAgent, reviewAgent,
     // 2人とも失敗したら止める
     if (!review.ok && !visual.ok) return 'error'
 
-    if (review.ok) say(reviewAgent, 'verdict', needFix(review.text) ? 'fix' : 'ok')
-    if (visual.ok) say(visualAgent, 'verdict', needFix(visual.text) ? 'fix' : 'ok')
+    if (review.ok && !review.skipped) say(reviewAgent, 'verdict', needFix(review.text) ? 'fix' : 'ok')
+    if (visual.ok && !visual.skipped) say(visualAgent, 'verdict', needFix(visual.text) ? 'fix' : 'ok')
 
     if (!needFix(review.text) && !needFix(visual.text)) {
       // 片方が失敗していたら「一部だけ」と伝える
@@ -828,7 +876,8 @@ async function runTeam(folder, request, page, maxFix, { buildAgent, reviewAgent,
     // 3. 実装担当が修正
     say('boss', 'step', 'fix')
     say('boss', 'round', round + 1)
-    const prompt = settings.fixPrompt(request, review.text || '（失敗）', visual.text || '（失敗）',
+    const said = (r) => (r.skipped ? '（今回はこの担当なし）' : r.text || '（失敗）')
+    const prompt = settings.fixPrompt(request, said(review), said(visual),
       agentNames[reviewAgent], agentNames[visualAgent], build.text)
     build = await askAgent(buildAgent, folder, prompt, 'fix')
     if (stopped) return 'stop'
@@ -981,13 +1030,19 @@ ipcMain.handle('open-terminal', (e, who, what) => {
 
 // a のほうが新しい？（例: "1.2.0" と "1.1.5"）
 function isNewer(a, b) {
-  const x = a.replace(/^v/, '').split('.').map(Number)
-  const y = b.replace(/^v/, '').split('.').map(Number)
-  for (let i = 0; i < 3; i++) {
-    if ((x[i] || 0) > (y[i] || 0)) return true
-    if ((x[i] || 0) < (y[i] || 0)) return false
+  // 「0.6.0-beta」→ 数字 [0, 6, 0] と ベータかどうか
+  const read = (v) => {
+    const [nums, tag] = String(v).replace(/^v/, '').split('-')
+    return { n: nums.split('.').map((x) => Number(x) || 0), beta: Boolean(tag) }
   }
-  return false
+  const x = read(a)
+  const y = read(b)
+  for (let i = 0; i < 3; i++) {
+    if ((x.n[i] || 0) > (y.n[i] || 0)) return true
+    if ((x.n[i] || 0) < (y.n[i] || 0)) return false
+  }
+  // 数字が同じなら、正式版（-beta なし）の方が新しい
+  return !x.beta && y.beta
 }
 
 // コマンドを動かして終わるまで待つ（失敗したらエラー）
