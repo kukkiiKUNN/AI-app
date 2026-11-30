@@ -60,7 +60,8 @@ if (!styles.includes(settings.characterStyle)) settings.characterStyle = 'mini'
 // 設定画面で変えられるもの
 const EDIT_KEYS = ['claudeMode', 'claudeModel', 'claudeEffort', 'codexSandbox', 'codexModel', 'codexEffort',
   'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github', 'fixMode', 'fixMailFrom', 'fixMailTo',
-  'claudePath', 'codexPath', 'agyPath', 'claudeLevel', 'codexLevel', 'geminiLevel', ...Object.keys(defaultRoles), 'characterStyle']
+  'claudePath', 'codexPath', 'agyPath', 'claudeLevel', 'codexLevel', 'geminiLevel', ...Object.keys(defaultRoles), 'characterStyle',
+  'claudeLink', 'codexLink', 'geminiLink']
 
 // ===== PATH =====
 // アイコンから起動すると PATH が少ないので、CLIや node がありそうな場所を足す
@@ -527,14 +528,31 @@ function teamPlan(roles, team) {
   return { roles: plan, skip }
 }
 
+// 連携していないAIは、どのプロジェクトでも 0人（使わない）あつかい
+function isLinked(who) {
+  return settings[who + 'Link'] !== 'off'
+}
+function linkedTeam(team) {
+  const out = { ...team }
+  for (const who of agents) if (!isLinked(who)) out[who] = 0
+  return out
+}
+
 ipcMain.handle('get-project-settings', (e, folder) => {
   const s = projectSets[folder] || {}
-  return { ...s, team: cleanTeam(s.team) }
+  return { ...s, team: linkedTeam(cleanTeam(s.team)) }
 })
 
 ipcMain.handle('save-project-settings', (e, folder, values) => {
   if (!validFolder(folder) || !values || typeof values !== 'object') return false
   const save = { team: cleanTeam(values.team) }
+  const old = projectSets[folder] || {}
+  // 連携していないAIは画面に出ないので、前の人数・モデルをそのまま残す
+  for (const who of agents) {
+    if (isLinked(who)) continue
+    if (old.team?.[who] !== undefined) save.team[who] = old.team[who]
+    for (const key of MODEL_KEYS) if (key.startsWith(who) && old[key] !== undefined) save[key] = old[key]
+  }
   // 0人（使わない）にできるのは作るときだけ。あとから 0人⇔1人以上 は変えられない
   const before = projectSets[folder]?.team
   if (before) {
@@ -1219,9 +1237,15 @@ ipcMain.handle('start', async (e, payload) => {
     return { ok: false, error: '依頼の内容や設定を確認してね' }
   }
 
-  const team = cleanTeam(projectSets[folder]?.team)
+  const team = linkedTeam(cleanTeam(projectSets[folder]?.team))
+  if (agent && !isLinked(agent)) {
+    return { ok: false, error: `${agentNames[agent]}は連携していないよ。設定 → AIの連携 でオンにしてね` }
+  }
   if (agent && team[agent] === 0) {
     return { ok: false, error: `${agentNames[agent]}はこのプロジェクトでは使わない設定だよ` }
+  }
+  if (agents.every((who) => team[who] === 0)) {
+    return { ok: false, error: 'このプロジェクトで使うAIが、どれも連携していないよ。設定 → AIの連携 でオンにしてね' }
   }
 
   active = true
@@ -1406,6 +1430,10 @@ ipcMain.handle('save-settings', (e, values) => {
   }
   if (!validRoles(teamRoles(next))) throw new Error('3つの担当にそれぞれ別のAIを選んでね')
   if (!styles.includes(next.characterStyle)) throw new Error('キャラクターの見た目を選び直してね')
+  for (const who of agents) {
+    if (!['on', 'off'].includes(next[who + 'Link'] ?? 'on')) throw new Error('連携の設定がおかしいよ')
+  }
+  if (agents.every((who) => next[who + 'Link'] === 'off')) throw new Error('1つは連携しておいてね')
   writeJson(saveFile, save)
   savedSettings = save
   Object.assign(settings, save)

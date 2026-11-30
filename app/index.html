@@ -92,27 +92,83 @@
       </section>
 
       <section class="set-sec hidden" data-sec="ai">
-        <h1>AIの連携</h1>
-        <p class="set-lead">3つのAIへのログインと、使うモデル・担当。ログインはターミナルが開いて、ブラウザで進むよ</p>
-        <h3 class="set-sub set-sub-row">ログイン<button id="recheckBtn" class="set-btn">もう一回チェック</button></h3>
-        <div id="accounts" class="set-accounts"></div>
-
-        <h3 class="set-sub set-sub-row">標準のモデル<button type="button" id="reloadModels" class="set-btn">一覧を取り直す</button></h3>
-        <div class="srow"><div class="srow-text"><b>Claude のモデル</b><small>プロジェクトで変えないときに使うモデル</small></div><div class="srow-ctl"><select data-key="claudeModel" data-models="claude"></select></div></div>
-        <div class="srow"><div class="srow-text"><b>Claude の思考量</b><small>考える深さ</small></div><div class="srow-ctl"><select data-key="claudeEffort" data-efforts="claude"></select></div></div>
-        <div class="srow"><div class="srow-text"><b>Codex のモデル</b><small>プロジェクトで変えないときに使うモデル</small></div><div class="srow-ctl"><select data-key="codexModel" data-models="codex"></select></div></div>
-        <div class="srow"><div class="srow-text"><b>Codex の思考量</b><small>考える深さ</small></div><div class="srow-ctl"><select data-key="codexEffort" data-efforts="codex"></select></div></div>
-        <div class="srow"><div class="srow-text"><b>Gemini のモデル</b><small>Gemini は思考量の設定がないよ（モデルで決まる）</small></div><div class="srow-ctl"><select data-key="geminiModel" data-models="gemini"></select></div></div>
+        <div class="set-h1-row">
+          <h1>AIの連携</h1>
+          <div class="set-fresh">
+            <button id="reloadModels" class="set-btn" title="モデルの一覧を取り直す">モデル一覧を更新</button>
+            <button id="recheckBtn" class="set-icon-btn" aria-label="ログインをもう一回チェック" title="ログインをもう一回チェック"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M12.4 1.6v3h-3"/></svg></button>
+          </div>
+        </div>
+        <h3 class="set-sub" id="aiOnHead">連携中</h3>
+        <div id="aiOn" class="ai-list"></div>
+        <p id="aiOnEmpty" class="set-note hidden">連携しているAIがないよ。下から連携してね</p>
+        <h3 class="set-sub" id="aiOffHead">連携できるAI</h3>
+        <div id="aiOff" class="ai-list">
+        <article id="acc-claude" class="ai-item" data-who="claude" style="--c:#d97757">
+          <div class="ai-head">
+            <div class="face">C</div>
+            <div class="ai-text"><b>Claude<small>claude</small></b><span class="ai-desc">Claude Code で動く。コードを書くのが得意</span><span class="state">確認中…</span></div>
+            <label class="switch" title="連携する"><input type="checkbox" data-link="claude" aria-label="Claude と連携する"><i></i></label>
+            <button class="ai-open" aria-expanded="false" aria-label="Claude の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+          </div>
+          <div class="ai-detail hidden">
+            <div class="ai-btns btns">
+              <button class="set-btn" data-do="install">インストール</button>
+              <button class="set-btn" data-do="login">ログイン</button>
+              <button class="set-btn" data-do="logout">ログアウト</button>
+              <button class="set-btn" data-do="test">テスト</button>
+            </div>
+            <div class="result"></div>
+            <div class="srow"><div class="srow-text"><b>モデル（標準）</b><small>プロジェクトで変えないときに使うモデル</small></div><div class="srow-ctl"><select data-key="claudeModel" data-models="claude"></select></div></div>
+            <div class="srow"><div class="srow-text"><b>思考量</b><small>考える深さ</small></div><div class="srow-ctl"><select data-key="claudeEffort" data-efforts="claude"></select></div></div>
+            <div class="srow"><div class="srow-text"><b>コマンドの場所</b><small>ふつうは空欄でOK。見つからないときだけ <code>which claude</code> の結果を貼ってね</small></div><div class="srow-ctl"><input data-key="claudePath" placeholder="空欄で自動"></div></div>
+          </div>
+        </article>
+        <article id="acc-codex" class="ai-item" data-who="codex" style="--c:#10a37f">
+          <div class="ai-head">
+            <div class="face">C</div>
+            <div class="ai-text"><b>Codex<small>codex</small></b><span class="ai-desc">ChatGPT の Codex で動く。レビューや動作の確認が得意</span><span class="state">確認中…</span></div>
+            <label class="switch" title="連携する"><input type="checkbox" data-link="codex" aria-label="Codex と連携する"><i></i></label>
+            <button class="ai-open" aria-expanded="false" aria-label="Codex の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+          </div>
+          <div class="ai-detail hidden">
+            <div class="ai-btns btns">
+              <button class="set-btn" data-do="install">インストール</button>
+              <button class="set-btn" data-do="login">ログイン</button>
+              <button class="set-btn" data-do="logout">ログアウト</button>
+              <button class="set-btn" data-do="test">テスト</button>
+            </div>
+            <div class="result"></div>
+            <div class="srow"><div class="srow-text"><b>モデル（標準）</b><small>プロジェクトで変えないときに使うモデル</small></div><div class="srow-ctl"><select data-key="codexModel" data-models="codex"></select></div></div>
+            <div class="srow"><div class="srow-text"><b>思考量</b><small>考える深さ</small></div><div class="srow-ctl"><select data-key="codexEffort" data-efforts="codex"></select></div></div>
+            <div class="srow"><div class="srow-text"><b>コマンドの場所</b><small>ふつうは空欄でOK。見つからないときだけ <code>which codex</code> の結果を貼ってね</small></div><div class="srow-ctl"><input data-key="codexPath" placeholder="空欄で自動"></div></div>
+          </div>
+        </article>
+        <article id="acc-gemini" class="ai-item" data-who="gemini" style="--c:#5b8cff">
+          <div class="ai-head">
+            <div class="face">G</div>
+            <div class="ai-text"><b>Gemini<small>agy（Antigravity CLI）</small></b><span class="ai-desc">Antigravity CLI で動く。画面や使いやすさのチェックが得意</span><span class="state">確認中…</span></div>
+            <label class="switch" title="連携する"><input type="checkbox" data-link="gemini" aria-label="Gemini と連携する"><i></i></label>
+            <button class="ai-open" aria-expanded="false" aria-label="Gemini の詳しい設定"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button>
+          </div>
+          <div class="ai-detail hidden">
+            <div class="ai-btns btns">
+              <button class="set-btn" data-do="install">インストール</button>
+              <button class="set-btn" data-do="login">ログイン</button>
+              <button class="set-btn" data-do="logout">ログアウト</button>
+              <button class="set-btn" data-do="test">テスト</button>
+            </div>
+            <div class="result"></div>
+            <div class="srow"><div class="srow-text"><b>モデル（標準）</b><small>プロジェクトで変えないときに使うモデル。思考量の設定はないよ</small></div><div class="srow-ctl"><select data-key="geminiModel" data-models="gemini"></select></div></div>
+            
+            <div class="srow"><div class="srow-text"><b>コマンドの場所</b><small>ふつうは空欄でOK。見つからないときだけ <code>which agy</code> の結果を貼ってね</small></div><div class="srow-ctl"><input data-key="agyPath" placeholder="空欄で自動"></div></div>
+          </div>
+        </article>
+        </div>
 
         <h3 class="set-sub">チームの担当</h3>
         <div id="roleFields" class="set-roles"></div>
         <p id="roleHint" class="set-note" aria-live="polite"></p>
-
-        <h3 class="set-sub">コマンドの場所</h3>
-        <p class="set-note">ふつうは空欄でOK。「見つからない」ときだけ、ターミナルで <code>which codex</code> と打って出てきた場所を貼ってね</p>
-        <div class="srow"><div class="srow-text"><b>claude の場所</b><small>空欄なら自動でさがす</small></div><div class="srow-ctl"><input data-key="claudePath" placeholder="空欄で自動"></div></div>
-        <div class="srow"><div class="srow-text"><b>codex の場所</b><small>空欄なら自動でさがす</small></div><div class="srow-ctl"><input data-key="codexPath" placeholder="空欄で自動"></div></div>
-        <div class="srow"><div class="srow-text"><b>agy の場所</b><small>空欄なら自動でさがす</small></div><div class="srow-ctl"><input data-key="agyPath" placeholder="空欄で自動"></div></div>
       </section>
 
       <section class="set-sec hidden" data-sec="permission">
@@ -151,7 +207,7 @@
       </div>
 
       <h3>社員の編成とモデル</h3>
-      <p class="hint">「標準」は ⚙️ 設定 の値を使うよ。ここで変えると、このプロジェクトだけに使われるよ。<br>人数を増やすと、3Dオフィスに社員が増えるよ（中で動くAIは1人ずつで、作業の内容に合わせて担当の社員が動くよ）。</p>
+      <p class="hint">「標準」は 設定 → AIの連携 の値を使うよ。ここで変えると、このプロジェクトだけに使われるよ。<br>人数を増やすと、3Dオフィスに社員が増えるよ（中で動くAIは1人ずつで、作業の内容に合わせて担当の社員が動くよ）。</p>
       <div id="teamRows" class="team-rows"></div>
 
       <p id="projMsg" class="up-msg" role="status"></p>

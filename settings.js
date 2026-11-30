@@ -38,6 +38,11 @@ module.exports = {
   codexPath: '',
   agyPath: '',
 
+  // 連携するAI（on / off）。off のAIは、どのプロジェクトでも使わない
+  claudeLink: 'on',
+  codexLink: 'on',
+  geminiLink: 'on',
+
   // 許可の範囲（AIごと）: ask = すべて許可が必要 / important = 重要なものだけ / full = フルアクセス
   claudeLevel: 'important',
   codexLevel: 'important',

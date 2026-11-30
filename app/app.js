@@ -774,26 +774,45 @@ $('setSearch').oninput = () => {
   if (first && now.classList.contains('hidden')) openSection(first)
 }
 
-// アカウントの行を作る
-for (const who of ['claude', 'codex', 'gemini']) {
-  const row = document.createElement('div')
-  row.className = 'account'
-  row.id = 'acc-' + who
-  row.style.setProperty('--c', '#' + PEOPLE[who].color.toString(16).padStart(6, '0'))
-  row.innerHTML = `
-    <div class="face">${NAMES[who][0]}</div>
-    <div class="title">${NAMES[who]}<small>${CMDS[who]}</small></div>
-    <div class="btns">
-      <button class="ghost" data-do="install">インストール</button>
-      <button class="ghost" data-do="login">ログイン</button>
-      <button class="ghost" data-do="logout">ログアウト</button>
-      <button class="ghost" data-do="test">テスト</button>
-    </div>
-    <div class="state">確認中…</div>
-    <div class="result"></div>`
-  $('accounts').appendChild(row)
+// ===== AIの連携（プラグインの一覧みたいに） =====
+// 行は index.html にある。連携中のAIは上、連携していないAIは下に並べる
+let linked = { claude: true, codex: true, gemini: true }
 
-  row.querySelectorAll('button').forEach((b) => {
+function sortAi() {
+  for (const who of ['claude', 'codex', 'gemini']) {
+    const item = $('acc-' + who)
+    const on = linked[who]
+    ;(on ? $('aiOn') : $('aiOff')).append(item)
+    item.querySelector('[data-link]').checked = on
+    item.classList.toggle('off', !on)
+  }
+  const anyOff = Object.values(linked).some((on) => !on)
+  $('aiOnEmpty').classList.toggle('hidden', Object.values(linked).some(Boolean))
+  $('aiOffHead').classList.toggle('hidden', !anyOff)
+}
+
+for (const who of ['claude', 'codex', 'gemini']) {
+  const row = $('acc-' + who)
+  // 「>」で詳しい設定を開く
+  const open = row.querySelector('.ai-open')
+  open.onclick = () => {
+    const show = row.querySelector('.ai-detail').classList.toggle('hidden') === false
+    open.setAttribute('aria-expanded', String(show))
+    row.classList.toggle('opened', show)
+  }
+  // 連携のスイッチ
+  row.querySelector('[data-link]').onchange = (event) => {
+    const next = { ...linked, [who]: event.target.checked }
+    if (!Object.values(next).some(Boolean)) {
+      event.target.checked = true
+      showSaved('1つは連携しておいてね', true)
+      return
+    }
+    linked = next
+    sortAi()
+    saveAll()
+  }
+  row.querySelectorAll('[data-do]').forEach((b) => {
     b.onclick = async () => {
       const result = row.querySelector('.result')
       if (b.dataset.do === 'test') {
@@ -805,18 +824,19 @@ for (const who of ['claude', 'codex', 'gemini']) {
         return
       }
       const cmd = await window.api.openTerminal(who, b.dataset.do)
-      result.textContent = `ターミナルで「${cmd}」を開いたよ。終わったら「もう一回チェック」を押してね`
+      result.textContent = `ターミナルで「${cmd}」を開いたよ。終わったら右上の ↻ を押してね`
       if (who === 'gemini' && b.dataset.do === 'logout') result.textContent += '\n（agy の中で /logout と打ってね）'
     }
   })
 }
+sortAi()
 
 // 見つからないときに、node の場所などのヒントを出す
 async function whyMissing(row) {
   const w = await window.api.whereNode()
   row.querySelector('.result').textContent =
     `node: ${w.node || '見つからない'}\n` +
-    'インストール済みなのに見つからないときは、ターミナルで which と打って、出てきた場所を 設定 → AIの連携 の「コマンドの場所」に貼ってね'
+    'インストール済みなのに見つからないときは、ターミナルで which と打って、出てきた場所を、このAIの「>」の中の「コマンドの場所」に貼ってね'
 }
 
 async function checkAccounts() {
@@ -900,6 +920,8 @@ async function loadSettings() {
   document.querySelectorAll('[data-key]').forEach((el) => {
     if (s[el.dataset.key] !== undefined) el.value = s[el.dataset.key]
   })
+  linked = { claude: s.claudeLink !== 'off', codex: s.codexLink !== 'off', gemini: s.geminiLink !== 'off' }
+  sortAi()
   $('fixMailKey').value = ''
   $('fixMailKey').placeholder = s.hasFixMailKey ? '登録済み（変更するときだけ入力）' : ''
   defaults = s
@@ -959,6 +981,15 @@ new MutationObserver(markSide).observe($('projectMenu'), { attributes: true, att
 markSide()
 $('projectMenuBtn').addEventListener('click', closeSettings)   // 上のバーの「← プロジェクト一覧」でも閉じる
 
+// 連携を変えたら、プロジェクトの社員（使うAI）も見なおす
+async function refreshTeams() {
+  for (const project of projects.values()) {
+    try { project.team = (await window.api.getProjectSettings(project.folder)).team } catch { continue }
+    renderProjectTeam(project)
+    if (project === current) { office?.setTeam(project.team); renderAppearance() }
+  }
+}
+
 // 変えたらすぐ保存（保存ボタンはなし）
 let saveTimer = null
 function showSaved(text, bad = false) {
@@ -976,6 +1007,7 @@ async function saveAll() {
     values[el.dataset.key] = el.type === 'number' ? Number(el.value) : el.value.trim()
   })
   values.fixMailKey = $('fixMailKey').value.trim()
+  for (const who of ['claude', 'codex', 'gemini']) values[who + 'Link'] = linked[who] ? 'on' : 'off'
   try {
     const saved = await window.api.saveSettings(values)
     if (!saved) throw new Error('保存できなかったよ')
@@ -988,6 +1020,7 @@ async function saveAll() {
     $('maxFix').value = String(values.maxFix)
     showSaved('保存したよ')
     checkUpdate(false)
+    refreshTeams()
   } catch (error) {
     showSaved(error.message.replace(/^Error invoking remote method '[^']+': Error: /, ''), true)
   }
@@ -1195,7 +1228,7 @@ $('reloadModels').onclick = async () => {
   $('reloadModels').textContent = '取ってきてる…'
   await loadModelOptions(true)
   $('reloadModels').disabled = false
-  $('reloadModels').textContent = '🔄 一覧を取り直す'
+  $('reloadModels').textContent = 'モデル一覧を更新'
 }
 
 // ===== プロジェクトの追加・編成 =====
@@ -1213,8 +1246,10 @@ function setWhere(where) {
 document.querySelectorAll('.where-tab').forEach((t) => (t.onclick = () => setWhere(t.dataset.where)))
 
 // AIごとの行（人数・モデル・使用量）を作る
+// 連携していないAIは出さない（設定 → AIの連携 でオンにしたAIだけ）
 function makeTeamRows(saved) {
-  const rows = AGENTS.map((who) => {
+  const useable = AGENTS.filter((who) => defaults[who + 'Link'] !== 'off')
+  const rows = useable.map((who) => {
     const row = document.createElement('div')
     row.className = 'team-row'
     row.dataset.agent = who
@@ -1267,12 +1302,19 @@ function makeTeamRows(saved) {
     lock()
     return row
   })
+  const hidden = AGENTS.filter((who) => !useable.includes(who)).map((who) => PEOPLE[who].name)
+  if (hidden.length) {
+    const note = document.createElement('p')
+    note.className = 'hint team-hidden'
+    note.textContent = `${hidden.join('・')} は連携していないので出していないよ（設定 → AIの連携 でオンにすると使える）`
+    rows.push(note)
+  }
   $('teamRows').replaceChildren(...rows)
 }
 
 function readTeamRows() {
   const values = { team: {} }
-  for (const row of $('teamRows').children) {
+  for (const row of $('teamRows').querySelectorAll('.team-row')) {
     const who = row.dataset.agent
     values.team[who] = Number(row.querySelector('.count').value)
     values[who + 'Model'] = row.querySelector('.model').value
@@ -1342,7 +1384,7 @@ $('projSave').onclick = async () => {
     if (!await window.api.saveProjects([...projects.keys(), folder])) throw new Error('プロジェクトを保存できなかったよ')
     await window.api.saveProjectSettings(folder, values)
     const project = addProject(folder)
-    project.team = values.team
+    project.team = (await window.api.getProjectSettings(folder)).team
     renderProjectTeam(project)
     $('projBox').classList.add('hidden')
     openProject(project)

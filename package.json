@@ -1,6 +1,6 @@
 {
   "name": "ai-team",
-  "version": "0.17.3-beta",
+  "version": "0.18.0-beta",
   "description": "Claude・Codex・Geminiにまとめて指示を出すMacアプリ",
   "main": "main.js",
   "scripts": {
