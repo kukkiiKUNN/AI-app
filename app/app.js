@@ -145,12 +145,19 @@ function addProject(folder) {
       <h2></h2>
       <p class="project-path"></p>
     </div>
+    <div class="project-more">
+      <button class="more-btn" title="その他" aria-haspopup="menu" aria-expanded="false">⋯</button>
+      <div class="more-menu hidden" role="menu">
+        <button role="menuitem" data-do="rename">名前を変更</button>
+        <button role="menuitem" data-do="finder">Finderで開く</button>
+        <button role="menuitem" data-do="delete" class="more-danger">削除</button>
+      </div>
+    </div>
     <span class="project-state"></span>
     <p class="project-work"></p>
     <div class="project-actions">
       <button class="ghost project-open">プロジェクト詳細 <span aria-hidden="true">→</span></button>
       <button class="project-complete"></button>
-      <button class="ghost project-delete" title="プロジェクトを削除">🗑</button>
     </div>`
   makeProjectProgress(entry)
   entry.querySelector('h2').textContent = project.name
@@ -168,7 +175,27 @@ function addProject(folder) {
     $('menuMessage').textContent = saved ? '' : '完成状態を保存できなかったよ。'
     renderSummary(project)
   }
-  entry.querySelector('.project-delete').onclick = () => askDelete(project)
+  // ⋯ のメニュー
+  const moreBtn = entry.querySelector('.more-btn')
+  const moreMenu = entry.querySelector('.more-menu')
+  moreBtn.onclick = (event) => {
+    event.stopPropagation()
+    const open = moreMenu.classList.contains('hidden')
+    closeMenus()
+    if (open) {
+      moreMenu.classList.remove('hidden')
+      moreBtn.setAttribute('aria-expanded', 'true')
+      moreMenu.querySelector('button').focus()
+    }
+  }
+  moreMenu.onclick = (event) => {
+    const what = event.target.closest('button')?.dataset.do
+    if (!what) return
+    closeMenus()
+    if (what === 'rename') askRename(project)
+    if (what === 'finder') window.api.showFolder(project.folder)
+    if (what === 'delete') askDelete(project)
+  }
   project.entry = entry
   project.team = { claude: 1, codex: 1, gemini: 1 }
   window.api.getProjectSettings(folder).then((s) => {
@@ -1083,6 +1110,76 @@ $('projSave').onclick = async () => {
 }
 $('projName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('projSave').click() })
 
+
+// ===== ⋯ のメニュー =====
+function closeMenus() {
+  document.querySelectorAll('.more-menu').forEach((menu) => menu.classList.add('hidden'))
+  document.querySelectorAll('.more-btn').forEach((btn) => btn.setAttribute('aria-expanded', 'false'))
+}
+document.addEventListener('click', closeMenus)
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeMenus() })
+
+// ===== プロジェクトの名前の変更 =====
+let renaming = null
+
+function askRename(project) {
+  if (project === active) {
+    $('menuMessage').textContent = '作業中は名前を変えられないよ。終わってからにしてね。'
+    return
+  }
+  renaming = project
+  $('renameInput').value = project.name
+  $('renameMsg').textContent = ''
+  $('renameBox').classList.remove('hidden')
+  $('renameInput').focus()
+  $('renameInput').select()
+}
+
+$('renameCancel').onclick = () => $('renameBox').classList.add('hidden')
+$('renameInput').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.isComposing) $('renameGo').click()   // 変換中のEnterは無視
+})
+$('renameGo').onclick = async () => {
+  const project = renaming
+  if (!project) return
+  $('renameGo').disabled = true
+  try {
+    const old = project.folder
+    const r = await window.api.renameProject(old, $('renameInput').value)
+    if (!r.ok) throw new Error(r.error)
+    if (r.folder !== old) moveProject(project, old, r.folder)
+    $('renameBox').classList.add('hidden')
+    $('menuMessage').textContent = `名前を「${project.name}」に変えたよ。`
+    renaming = null
+  } catch (error) {
+    $('renameMsg').textContent = '❌ ' + error.message
+  } finally {
+    $('renameGo').disabled = false
+  }
+}
+
+// フォルダの場所が変わったので、覚えているものを全部つけかえる
+function moveProject(project, old, folder) {
+  project.folder = folder
+  project.name = folder.split('/').filter(Boolean).at(-1) || folder
+  // 一覧の順番はそのまま
+  const list = [...projects.entries()].map(([key, value]) => (key === old ? [folder, value] : [key, value]))
+  projects.clear()
+  for (const [key, value] of list) projects.set(key, value)
+  try {
+    const saved = localStorage.getItem('ai-team-project:' + old)
+    if (saved) localStorage.setItem('ai-team-project:' + folder, saved)
+    localStorage.removeItem('ai-team-project:' + old)
+  } catch {}
+  for (const n of notes) if (n.folder === old) n.folder = folder
+  saveNotes()
+  renderBell()
+  const entry = project.entry
+  entry.querySelector('h2').textContent = project.name
+  entry.querySelector('.project-path').textContent = folder
+  entry.querySelector('.project-path').title = folder
+  entry.querySelector('.project-open').setAttribute('aria-label', project.name + 'のプロジェクト詳細')
+}
 
 // ===== プロジェクトの削除 =====
 let deleting = null

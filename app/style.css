@@ -391,7 +391,7 @@ header button, header .bell-wrap { -webkit-app-region: no-drag; flex: none; }
 .project-card {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-content: start;
   align-items: center;
   gap: 10px 14px;
@@ -426,8 +426,44 @@ header button, header .bell-wrap { -webkit-app-region: no-drag; flex: none; }
 .project-open span { padding-left: 8px; }
 .project-complete { background: transparent; color: var(--ink-sub); border: 1px solid var(--paper-line); }
 .project-complete:hover:not(:disabled) { background: var(--paper-3); }
-.project-delete { padding: 8px 10px; }
-.project-delete:hover:not(:disabled) { background: #fdecec !important; border-color: var(--bad) !important; }
+.project-more { position: relative; align-self: start; }
+.more-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink-sub);
+  font-size: 20px;
+  line-height: 1;
+}
+.more-btn:hover, .more-btn[aria-expanded="true"] { background: var(--paper-3); color: var(--ink); }
+.more-menu {
+  position: absolute;
+  top: 36px;
+  right: 0;
+  z-index: 5;
+  min-width: 160px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-2);
+  border: 1px solid var(--paper-line);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(3, 7, 18, .35);
+}
+.more-menu button {
+  padding: 8px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink);
+  text-align: left;
+}
+.more-menu button:hover, .more-menu button:focus-visible { background: var(--paper-3); }
+.more-menu .more-danger { color: var(--bad); }
+.more-menu .more-danger:hover { background: #fdecec; }
 
 /* =========================================================
    プロジェクト詳細

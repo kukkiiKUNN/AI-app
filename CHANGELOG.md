@@ -2,6 +2,13 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-11-30 v0.13.0-beta（Claude）
+- **プロジェクトの「⋯」メニュー**（プロジェクト一覧のカードの右上）
+  - 名前を変更：Finder のフォルダの名前ごと変わる（`rename-project`）。中のファイルはそのまま。作業中は変えられない
+    - 一覧（projects.json）・プロジェクトの設定（project-settings.json）・進み具合（localStorage）・お知らせの場所も新しいフォルダにつけかえる（app.js の `moveProject`）
+  - Finderで開く（`show-folder`）
+  - 削除：前の 🗑 ボタンはここに移した（中身は前と同じ `askDelete`）
+
 ## 2026-11-30 v0.12.0-beta（Claude）
 - **「作ったサイトを開く」ボタン**（3Dオフィスの左下、状態のとなり）
   - 「確認するページ」に書いたURLかファイル。空なら index.html を探す（フォルダ直下 → dist / build / out / public / docs / site の順。`SITE_PLACES`）

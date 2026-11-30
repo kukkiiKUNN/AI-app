@@ -1053,6 +1053,47 @@ ipcMain.handle('delete-project', async (e, folder) => {
   return { ok: true, trashed }
 })
 
+// プロジェクトの名前（＝フォルダの名前）を変える。中身はそのまま
+ipcMain.handle('rename-project', (e, folder, name) => {
+  if (!validFolder(folder) || !fs.existsSync(folder)) return { ok: false, error: 'フォルダが見つからないよ' }
+  if (active && activeFolder === folder) return { ok: false, error: '作業中は名前を変えられないよ。終わってからにしてね' }
+  // フォルダ名に使えない文字をのぞく（新しく作るときと同じ）
+  const clean = String(name || '').replace(/[\/\\:*?"<>|\0]/g, '').replace(/^\.+/, '').trim().slice(0, 60)
+  if (!clean) return { ok: false, error: '名前を入れてね' }
+  const next = path.join(path.dirname(folder), clean)
+  if (next === folder) return { ok: true, folder }
+  // 大文字・小文字だけ変えるときは、Macでは同じフォルダあつかいなのでOK
+  if (fs.existsSync(next) && next.toLowerCase() !== folder.toLowerCase()) {
+    return { ok: false, error: '同じ名前のフォルダがもうあるよ' }
+  }
+  try {
+    fs.renameSync(folder, next)
+  } catch (err) {
+    return { ok: false, error: '名前を変えられなかったよ: ' + err.message }
+  }
+  // 一覧と設定も新しい場所に
+  try {
+    const list = JSON.parse(fs.readFileSync(projectsFile, 'utf8'))
+    if (Array.isArray(list)) writeJson(projectsFile, list.map((f) => (f === folder ? next : f)))
+  } catch {}
+  if (projectSets[folder]) {
+    projectSets[next] = projectSets[folder]
+    delete projectSets[folder]
+    writeJson(projectSetFile, projectSets)
+  }
+  return { ok: true, folder: next }
+})
+
+// Finder でフォルダを開く
+ipcMain.handle('show-folder', async (e, folder) => {
+  try {
+    if (!validFolder(folder) || !fs.statSync(folder).isDirectory()) return false
+  } catch {
+    return false
+  }
+  return (await shell.openPath(folder)) === ''
+})
+
 ipcMain.handle('stop', () => {
   if (!active || stopped) return false
   stopped = true

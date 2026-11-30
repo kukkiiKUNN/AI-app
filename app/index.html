@@ -158,6 +158,20 @@
     </div>
   </div>
 
+  <!-- プロジェクトの名前の変更 -->
+  <div id="renameBox" class="modal hidden" role="dialog" aria-labelledby="renameTitle">
+    <div class="modal-card">
+      <h2 id="renameTitle">名前を変更</h2>
+      <label>新しい名前 <input id="renameInput" maxlength="60"></label>
+      <p class="hint">Finder のフォルダの名前も変わるよ。中のファイルはそのまま。</p>
+      <p id="renameMsg" class="up-msg" role="status"></p>
+      <div class="modal-btns">
+        <button id="renameCancel" class="ghost">やめる</button>
+        <button id="renameGo" class="main">変更</button>
+      </div>
+    </div>
+  </div>
+
   <!-- プロジェクト削除の確認 -->
   <div id="delBox" class="modal hidden" role="alertdialog" aria-labelledby="delTitle">
     <div class="modal-card">
