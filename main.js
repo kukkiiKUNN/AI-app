@@ -7,6 +7,7 @@ const os = require('os')
 const { pathToFileURL, fileURLToPath } = require('url')
 const settings = require('./settings')
 const license = require('./license')   // 製品コード
+const documents = require('./document')   // 文章のプレビューと書き出し
 const myVersion = require('./package.json').version
 
 // ===== データの保存場所 =====
@@ -67,7 +68,7 @@ const EDIT_KEYS = ['claudeMode', 'claudeModel', 'claudeEffort', 'codexSandbox', 
   'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github', 'fixMode', 'fixMailFrom', 'fixMailTo',
   'claudePath', 'codexPath', 'agyPath', 'claudeLevel', 'codexLevel', 'geminiLevel', ...Object.keys(defaultRoles), 'characterStyle',
   'copilotModel', 'cursorModel', 'qwenModel', 'kimiModel', 'copilotPath', 'cursorPath', 'qwenPath', 'kimiPath',
-  'copilotLevel', 'cursorLevel', 'qwenLevel', 'kimiLevel']
+  'copilotLevel', 'cursorLevel', 'qwenLevel', 'kimiLevel', 'docsUrl', 'docsKey']
 
 // ===== PATH =====
 // アイコンから起動すると PATH が少ないので、CLIや node がありそうな場所を足す
@@ -1125,6 +1126,18 @@ function siteOf(folder, page) {
   try { return findSite(folder, page) } catch { return null }
 }
 ipcMain.handle('find-site', (e, folder, page = '') => siteOf(folder, page))
+
+// ===== 文章のプレビューと書き出し =====
+ipcMain.handle('doc-read', (e, folder, kind) => documents.readDoc(folder, kind))
+ipcMain.handle('doc-export', async (e, folder, kind, type) => {
+  const r = type === 'docx' ? await documents.toDocx(folder, kind)
+    : type === 'pdf' ? await documents.toPdf(folder, kind)
+    : type === 'google' ? await documents.toGoogle(folder, kind)
+    : { ok: false, error: 'できない書き出しだよ' }
+  if (r.ok && r.file) shell.showItemInFolder(r.file)   // できたファイルを Finder で見せる
+  if (r.ok && r.url) shell.openExternal(r.url)         // Google ドキュメントはブラウザで開く
+  return r
+})
 ipcMain.handle('open-site', async (e, folder, page = '') => {
   const url = siteOf(folder, page)
   if (!url) return false
@@ -1342,7 +1355,7 @@ ipcMain.handle('start', async (e, payload) => {
 
   const roles = rolesOf(folder)
   if (agent && !usedOf(roles).includes(agent)) {
-    return { ok: false, error: `${agentNames[agent]}はこのプロジェクトの役割に入っていないよ（👥 編成で入れられる）` }
+    return { ok: false, error: `${agentNames[agent]}はこのプロジェクトの役割に入っていないよ（上の「編成・モデル」で入れられる）` }
   }
   // 製品コード：実行するたびに1回数える（上限をこえていたら動かさない）
   const pass = await license.useOnce()
@@ -1668,6 +1681,12 @@ ipcMain.handle('save-settings', (e, values) => {
   }
   if (!validRoles(teamRoles(next))) throw new Error('3つの担当にそれぞれ別のAIを選んでね')
   if (!styles.includes(next.characterStyle)) throw new Error('キャラクターの見た目を選び直してね')
+  next.docsUrl = String(next.docsUrl || '').trim()
+  if (next.docsUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(next.docsUrl)) {
+    throw new Error('Google ドキュメントの URL は https://script.google.com/macros/s/…/exec の形で入れてね')
+  }
+  if (typeof next.docsKey !== 'string' || next.docsKey.length > 200) throw new Error('合言葉を確認してね')
+  if (save.docsUrl !== undefined) save.docsUrl = next.docsUrl
   writeJson(saveFile, save)
   savedSettings = save
   Object.assign(settings, save)

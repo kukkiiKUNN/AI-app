@@ -12,6 +12,10 @@ module.exports = {
 
   // 製品コードのサーバー（GAS のウェブアプリの URL。gas/README.md の手順で作る）
   // 空のあいだは、製品コードなしで使える
+  // Google ドキュメントへの書き出し（自分で作る GAS の URL。gas/README.md の手順）
+  docsUrl: '',
+  docsKey: '',
+
   licenseUrl: 'https://script.google.com/macros/s/AKfycbwUe_W0HQt1AbRpr9SnvqVaK2WYsyZFfs9BeZFI5JeNGU_tVqjVetdHxy40TnJ4C_xcRQ/exec',
 
   // ↓ ここから下の「動き方」は、アプリの設定画面（⚙️）からも変えられる

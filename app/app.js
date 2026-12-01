@@ -2,6 +2,7 @@ import { Office, PEOPLE } from './office.js'
 import { makeProjectProgress, renderProjectProgress } from './project-progress.js'
 import { setSideMenu } from './side-menu.js'
 import { KINDS, kindOf } from './kinds.js'
+import { openDoc, closeDoc, docOpen, DOC_KINDS } from './doc-view.js'
 
 const $ = (id) => document.getElementById(id)
 const AGENTS = Object.keys(PEOPLE)   // 使えるAI全部（office.js の PEOPLE）
@@ -314,6 +315,7 @@ function renderAppearance() {
 }
 
 function openProject(project) {
+  if (project !== current) closeDoc()
   current = project
   $('projectMenu').classList.add('hidden')
   $('projectView').classList.remove('hidden')
@@ -354,6 +356,7 @@ $('projectMenuBtn').onclick = () => {
   const previous = current
   current = null
   $('projectView').classList.add('hidden')
+  closeDoc()
   $('projectMenu').classList.remove('hidden')
   $('projectMenuBtn').classList.add('hidden')
   $('folderPath').classList.add('hidden')
@@ -671,7 +674,7 @@ async function checkUpdate(openBox) {
   }
   checking = false
   if (update.hasNew) {
-    $('verBtn').textContent = `🎉 v${update.latest.replace('-beta', '')} が出たよ`
+    $('verBtn').textContent = `v${update.latest.replace('-beta', '')} が出たよ`
     $('verBtn').classList.add('new')
   }
   renderUpdate()
@@ -965,7 +968,7 @@ function showRoleHint() {
     return
   }
   // ここで選んだ担当は、新しいプロジェクトの「はじめの編成」になる
-  $('roleHint').textContent = '新しくプロジェクトを作るときの、はじめの編成だよ。プロジェクトごとに「👥 編成」で変えられる（確認の担当は何人でも入れられる）。'
+  $('roleHint').textContent = '新しくプロジェクトを作るときの、はじめの編成だよ。プロジェクトごとに「編成」で変えられる（確認の担当は何人でも入れられる）。'
 }
 
 // 許可の範囲の説明を出す
@@ -1851,7 +1854,14 @@ async function renderSite(project, fresh = false) {
   btn.title = url ? decodeURI(url.replace(/^file:\/\//, '')) + ' を開く' : ''
   // 脆弱性チェックの報告書があれば、そのまま直しに行けるボタン
   $('secFixBtn').classList.toggle('hidden', !url || project.kind !== 'security')
+  // 文章・調べもの・報告書は、アプリの中で紙のように見られる
+  const doc = DOC_KINDS.includes(project.kind)
+  $('docBtn').classList.toggle('hidden', !doc)
+  $('docBtn').textContent = project.kind === 'writing' ? '文章を見る' : project.kind === 'research' ? 'まとめを見る' : '報告書を見る'
+  if (docOpen() && !doc) closeDoc()
 }
+
+$('docBtn').onclick = () => { if (current) openDoc(current) }
 
 // 報告書の問題を、コード開発の流れで直す
 $('secFixBtn').onclick = () => {

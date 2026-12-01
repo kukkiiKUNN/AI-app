@@ -20,6 +20,7 @@
 | `app/index.html` `app/style.css` | 画面 |
 | `app/app.js` | 画面の動き（カード、設定画面、アップデート、使用量） |
 | `app/office.js` | 3D オフィス |
+| `document.js` `app/doc-view.js` | 文章のプレビュー（A4の紙）と書き出し（Word＝textutil、PDF＝printToPDF、Google ドキュメント＝`gas/docs.gs`） |
 | `license.js` | 製品コード（GAS に確認、実行の回数を数える、管理者のコード作り） |
 | `gas/license.gs` `gas/README.md` | 製品コードのサーバー（スプレッドシートの GAS）と作り方 |
 | `app/license-ui.js` | 製品コードの画面（ロック画面、設定 → ライセンス、管理者） |

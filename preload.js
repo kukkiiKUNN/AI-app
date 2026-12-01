@@ -5,6 +5,10 @@ const ask = (name) => (...args) => ipcRenderer.invoke(name, ...args)
 contextBridge.exposeInMainWorld('api', {
   onMessage: (fn) => ipcRenderer.on('ai', (e, msg) => fn(msg)),
 
+  // 文章のプレビューと書き出し
+  readDoc: ask('doc-read'),
+  exportDoc: ask('doc-export'),
+
   // 製品コード
   licenseStatus: ask('license-status'),
   licenseActivate: ask('license-activate'),
