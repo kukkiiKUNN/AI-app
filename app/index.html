@@ -492,7 +492,11 @@
 
       <!-- チャットの見た目（設定 → 外観 で切りかえ） -->
       <section id="chatView" class="chat-view" aria-label="チャット">
-        <div id="chatCrew" class="chat-crew" aria-label="メンバー"></div>
+        <div class="chat-top">
+          <div class="chat-title"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-4 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5z"/></svg>チャット</div>
+          <div id="chatCrew" class="chat-crew" aria-label="メンバー"></div>
+          <div id="chatActs" class="chat-acts"></div>
+        </div>
         <div id="chatFeed" class="chat-feed" aria-live="polite"></div>
         <div id="chatTyping" class="chat-typing-list"></div>
       </section>

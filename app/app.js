@@ -1941,6 +1941,7 @@ async function renderSite(project, fresh = false) {
   // 文章・調べもの・報告書は、アプリの中で紙のように見られる
   const doc = DOC_KINDS.includes(project.kind)
   $('docBtn').classList.toggle('hidden', !doc)
+  if (doc) btn.classList.add('hidden')   // 報告書やまとめは「〇〇を見る」1つにまとめる（中から Word・PDF にもできる）
   $('docBtn').textContent = project.kind === 'writing' ? '文章を見る' : project.kind === 'research' ? 'まとめを見る' : '報告書を見る'
   if (docOpen() && !doc) closeDoc()
 }

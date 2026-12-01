@@ -14,7 +14,12 @@ export const isChat = () => document.body.classList.contains('chat-mode')
 
 export function setView(mode, help) {
   if (help) helpers = help
-  document.body.classList.toggle('chat-mode', mode === 'chat')
+  const chat = mode === 'chat'
+  document.body.classList.toggle('chat-mode', chat)
+  // 「作ったものを開く」「編成」のボタンは、チャットでは上のバーの中に入れる（メンバーと重ならないように）
+  const acts = document.querySelector('.stage-acts')
+  if (chat) $('chatActs').append(acts)
+  else document.querySelector('.stage-col').prepend(acts)
 }
 
 // アイコン（AIの色の丸に、短い名前）
@@ -31,6 +36,7 @@ export function chatRender(project) {
   shown = project
   lastWho = ''
   $('chatFeed').replaceChildren()
+  if (!(project.chat || []).length) $('chatFeed').append(emptyState(project))
   for (const m of project.chat || []) chatAdd(project, m, false)
   chatPeople(project)
   scrollDown(true)
@@ -40,6 +46,7 @@ export function chatRender(project) {
 export function chatAdd(project, m, follow = true) {
   if (project !== shown) return
   const feed = $('chatFeed')
+  feed.querySelector('.chat-empty')?.remove()
   const near = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80
   let row
 
@@ -86,6 +93,19 @@ export function chatAdd(project, m, follow = true) {
   feed.append(row)
   if (feed.childElementCount > 600) feed.firstElementChild.remove()
   if (follow) scrollDown(near)
+}
+
+// まだ何も話していないとき：ここがチャットだとわかるように
+function emptyState(project) {
+  const box = div('chat-empty')
+  const faces = div('chat-empty-faces')
+  for (const who of helpers.team?.(project) || []) faces.append(face(who))
+  const title = document.createElement('h2')
+  title.textContent = 'AIたちとのチャット'
+  const p = document.createElement('p')
+  p.textContent = '下の入力欄から依頼すると、AIたちの発言や作業のようすが、ここにチャットのように流れるよ。宛先で、チーム全員か1人だけかを選べる。'
+  box.append(faces, title, p)
+  return box
 }
 
 // ===== 上の「メンバー」と、下の「〇〇が作業中…」=====

@@ -1579,10 +1579,28 @@ body.chat-mode .chat-view {
 }
 /* 3D のときに右上にあったボタンは、チャットでは入力の上に */
 
-.chat-crew {
-  display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
-  padding: 14px 16px; border-bottom: 1px solid var(--night-line);
+.chat-top {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-bottom: 1px solid var(--night-line);
 }
+.chat-title { flex: none; display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 650; }
+.chat-title svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.chat-crew {
+  flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  padding-left: 12px; border-left: 1px solid var(--night-line);
+}
+.chat-crew::-webkit-scrollbar { display: none; }
+.chat-crew-item { flex: none; }
+.chat-acts { flex: none; display: flex; }
+.chat-acts .stage-acts { position: static !important; display: flex; gap: 6px; }
+.chat-acts .site-btn { padding: 6px 12px; font-size: 12.5px; box-shadow: none; }
+
+/* まだ何も話していないとき */
+.chat-empty { margin: auto !important; text-align: center; max-width: 460px !important; padding: 40px 20px; }
+.chat-empty-faces { display: flex; justify-content: center; margin-bottom: 18px; }
+.chat-empty-faces .chat-face { width: 44px; height: 44px; font-size: 14px; margin-left: -8px; box-shadow: 0 0 0 3px var(--night); }
+.chat-empty h2 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 8px; }
+.chat-empty p { color: var(--night-sub); font-size: 13.5px; line-height: 1.8; }
 .chat-crew-item {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 4px;
   border-radius: 999px; background: rgba(255, 255, 255, .04); border: 1px solid var(--night-line); font-size: 12.5px;
@@ -1637,7 +1655,6 @@ body.chat-mode .chat-view {
 
 .stage-col { position: relative; }
 .stage-col > .doc-view { z-index: 6; }
-body.chat-mode .stage-acts { position: absolute; top: 12px; right: 14px; }
 
 /* ロック画面のパスワード */
 .lock-pass { position: relative; display: flex; flex-direction: column; gap: 8px; }
