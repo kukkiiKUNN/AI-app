@@ -381,9 +381,20 @@
       <img class="lock-icon" src="../icon.png" alt="">
       <h1 id="lockTitle">AI Crew</h1>
       <p class="lock-sub">製品コードを入れて、クルーを呼ぼう</p>
-      <div class="lock-field">
+      <div class="lock-field" id="lockCodeField">
         <input id="lockCode" placeholder="AITM-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" aria-label="製品コード">
         <button id="lockGo" class="lock-go" aria-label="コードを使う"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10.5 5l5 5-5 5"/></svg></button>
+      </div>
+      <!-- パスワード（はじめて：作る／2回目から：ログイン） -->
+      <div id="lockPassBox" class="lock-pass hidden">
+        <div class="lock-field">
+          <input id="lockPass" type="password" placeholder="パスワード" autocomplete="current-password" aria-label="パスワード">
+          <button id="lockPassGo" class="lock-go" aria-label="パスワードで進む"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M10.5 5l5 5-5 5"/></svg></button>
+        </div>
+        <div id="lockPass2Field" class="lock-field">
+          <input id="lockPass2" type="password" placeholder="もう一度（確認）" autocomplete="new-password" aria-label="パスワードをもう一度">
+        </div>
+        <button id="lockOtherCode" class="lock-other" type="button">別のコードを使う</button>
       </div>
       <p id="lockMsg" class="lock-msg" role="status"></p>
       <div id="lockAdmin" class="lock-field lock-admin hidden">

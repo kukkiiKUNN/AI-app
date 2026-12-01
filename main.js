@@ -1333,8 +1333,9 @@ ipcMain.handle('stop', () => {
 
 // ===== 製品コード =====
 ipcMain.handle('license-status', () => license.status())
-ipcMain.handle('license-activate', (e, code) => license.activate(code))
-ipcMain.handle('license-release', () => license.release())
+ipcMain.handle('license-activate', (e, code, password) => license.activate(code, password))
+ipcMain.handle('license-login', (e, password) => license.login(password))
+ipcMain.handle('license-release', (e, password) => license.release(password))
 ipcMain.handle('license-copy', () => license.copyCode())
 ipcMain.handle('admin-login', (e, key) => license.adminLogin(key))
 ipcMain.handle('admin-logout', () => license.adminLogout())

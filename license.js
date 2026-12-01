@@ -29,6 +29,18 @@ function macId() {
 
 const needed = () => !!(settings.licenseUrl || '').trim()
 
+// ===== パスワード（このMacの中では、塩をまぜたハッシュだけ持つ）=====
+let unlocked = false   // このアプリを開いているあいだ、パスワードでログインしたか
+function passHash(password, salt = crypto.randomBytes(16).toString('hex')) {
+  return salt + ':' + crypto.scryptSync(String(password), salt, 32).toString('hex')
+}
+function passOk(saved, password) {
+  if (!saved.pass) return false
+  const [salt, hash] = saved.pass.split(':')
+  const test = crypto.scryptSync(String(password || ''), salt, 32)
+  return crypto.timingSafeEqual(test, Buffer.from(hash, 'hex'))
+}
+
 // GAS に送る（GAS は POST のあと別の場所に飛ぶので、fetch についていってもらう）
 async function ask(action, data = {}) {
   const url = (settings.licenseUrl || '').trim()
@@ -77,11 +89,15 @@ async function status() {
   const saved = readSaved()
   if (isAdmin()) return view(saved, { ok: true, admin: true })   // 管理者はコードなしで使える
   if (!saved.code) return view(saved, { ok: false })
+  // 前のバージョンでコードを入れた人は、まずパスワードを作る（作るまで使えない）
+  if (!saved.pass) return view(saved, { ok: false, need: 'create', again: true })
   const r = await ask('check', { code: saved.code })
-  if (r.ok) { remember(saved, r); return view(saved) }
+  // 2回目からは、コードではなくパスワードでログイン
+  if (r.ok) { remember(saved, r); return view(saved, unlocked ? {} : { ok: false, login: true }) }
   if (r.offline) {
     // つながらないときは、最後に確認できてから7日まで使える
     const fresh = saved.okAt && Date.now() - saved.okAt < OFFLINE_DAYS * 86400000
+    if (fresh && !unlocked) return view(saved, { ok: false, login: true, warn: r.error })
     return view(saved, { ok: !!fresh, warn: r.error })
   }
   // コードが止められた・このMacが外された など
@@ -90,26 +106,52 @@ async function status() {
   return view(saved, { ok: false, error: r.error })
 }
 
-// コードを入れる
-async function activate(code) {
-  code = String(code || '').trim().toUpperCase()
-  if (!/^[A-Z0-9-]{8,40}$/.test(code)) return view(readSaved(), { ok: false, error: 'コードの形がちがうよ' })
-  const r = await ask('activate', { code })
+// コードを入れる（パスワードも）
+// 1回目：コードだけ送る → サーバーが「パスワードを作って」(create) か「パスワードを入れて」(enter) と返す
+// 2回目：コードとパスワードを送る → OKならこのMacで使えるようになる
+async function activate(code, password) {
   const saved = readSaved()
-  if (!r.ok) return view(saved, { error: r.error })   // 前のコードが使えていれば、そのまま使える
+  code = String(code || saved.code || '').trim().toUpperCase()
+  if (!/^[A-Z0-9-]{8,40}$/.test(code)) return view(saved, { ok: false, error: 'コードの形がちがうよ' })
+  if (password !== undefined && (typeof password !== 'string' || password.length < 6 || password.length > 100)) {
+    return view(saved, { ok: false, need: 'create', pendingCode: code, error: 'パスワードは6文字以上にしてね' })
+  }
+  const r = await ask('activate', password === undefined ? { code } : { code, password })
+  if (!r.ok) return view(saved, { ok: !r.need && unlocked && !!saved.okAt, need: r.need, pendingCode: r.need ? code : '', error: r.error })
+  // 古い GAS（パスワードを知らない）だと、パスワードなしでも OK が返ってくる → パスワードを作ってもらう
+  if (password === undefined) return view(saved, { ok: false, need: 'create', pendingCode: code })
   saved.code = code
+  saved.pass = passHash(password)
+  unlocked = true
   remember(saved, r)
   return view(saved)
 }
 
-// このMacからコードを外す（台数が1つ空く）
-async function release() {
+// 2回目から：パスワードでログイン（このMacの中だけで確かめる。ネットがなくてもOK）
+async function login(password) {
   const saved = readSaved()
+  if (!saved.code || !saved.pass) return view(saved, { ok: false, error: '先にコードを入れてね' })
+  let right = false
+  try { right = passOk(saved, password) } catch {}
+  if (!right) return view(saved, { ok: false, login: true, error: 'パスワードがちがうよ' })
+  unlocked = true
+  return status()
+}
+
+// このMacからコードを外す（台数が1つ空く）
+async function release(password) {
+  const saved = readSaved()
+  if (saved.pass) {
+    let right = false
+    try { right = passOk(saved, password) } catch {}
+    if (!right) return view(saved, { error: 'パスワードがちがうよ' })
+  }
   if (saved.code) {
-    const result = await ask('release', { code: saved.code })
+    const result = await ask('release', { code: saved.code, password })
     if (!result.ok) return view(saved, { error: result.error })
   }
   const mac = saved.mac
+  unlocked = false
   writeSaved({ mac })
   return view({ mac }, { ok: !needed() })
 }
@@ -126,6 +168,7 @@ async function useOnce() {
   if (!needed() || isAdmin()) return { ok: true }
   const saved = readSaved()
   if (!saved.code) return { ok: false, error: '製品コードを入れてね（⚙️ 設定 → ライセンス）' }
+  if (!unlocked) return { ok: false, error: 'パスワードでログインしてね' }
   // 回数の上限がないコードは、サーバーに聞かずに数えるだけ（つながらなくても動く）
   if (!saved.maxRuns) {
     ask('use', { code: saved.code }).then((r) => {
@@ -172,4 +215,4 @@ async function admin(action, data = {}) {
 }
 const isAdmin = () => !!adminKey()
 
-module.exports = { needed, status, activate, release, copyCode, useOnce, adminLogin, adminLogout, admin, isAdmin }
+module.exports = { needed, status, activate, login, release, copyCode, useOnce, adminLogin, adminLogout, admin, isAdmin }

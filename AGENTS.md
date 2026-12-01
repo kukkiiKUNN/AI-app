@@ -62,8 +62,8 @@
 
 - **v0.25.0-beta から、アプリは本物の「AI Crew.app」**（electron-builder で作る。中身は app.asar に入っている）
 - アプリは GitHub の **Release** を見て、新しければ「アップデートあり」と表示する（updater.js）
-  - コードだけ変わったときは app.asar（数MB）だけ入れかえ、Electron が変わったときはアプリまるごと（zip）
-  - Release は GitHub Actions（.github/workflows/release.yml）が、**main に push して package.json の version が新しいと自動で作る**（タグ・dmg・zip・app.asar・update.json）
+  - ふつうは変わったファイルだけ入れかえる（アプリの中身は asar ではなくフォルダ。update.json のファイル一覧とくらべて、raw.githubusercontent.com のそのタグから取る）。Electron や dependencies が変わったときはアプリまるごと（zip）。アップデートのしくみを変えたら updater.js の UPDATE_FORMAT を上げる
+  - Release は GitHub Actions（.github/workflows/release.yml）が、**main に push して package.json の version が新しいと自動で作る**（タグ・dmg・zip・update.json・app-package.json）
   - 更新内容は、そのタグの CHANGELOG.md のそのバージョンのところ
   - フォルダ版（npm start・前の入口だけのアプリ）では「アプリ版にする」が出て、~/Applications に AI Crew.app を入れる
 - **今はベータ版**。version は `0.x.y-beta` の形にする

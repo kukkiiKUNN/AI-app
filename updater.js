@@ -1,7 +1,9 @@
 // ===== アップデート（GitHub の Release から）=====
 // アプリ版（AI Crew.app）：
-//   コードだけ変わったときは app.asar（数MB）だけ入れかえる（速い）
-//   Electron が変わったときは、アプリまるごと（zip）を入れかえる
+//   ふつうは「変わったファイルだけ」ダウンロードして入れかえる（数KB〜。速い）
+//     Release の update.json にファイルの一覧（ハッシュ）があるので、自分のファイルとくらべる
+//     ファイルは GitHub のそのバージョンのところから取って、ハッシュが合うか確かめる
+//   Electron や部品（dependencies）が変わったときだけ、アプリまるごと（zip）を入れかえる
 // フォルダ版（npm start や、前の「入口だけのアプリ」）：
 //   Release のアプリ版をダウンロードして「アプリケーション」に入れる（アプリ版への引っ越し）
 const { app } = require('electron')
@@ -10,13 +12,42 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 
-const UPDATE_FORMAT = 1   // アップデートのしくみを変えたら上げる（古いアプリには、まるごとアップデートを使ってもらう）
+const crypto = require('crypto')
+const UPDATE_FORMAT = 2   // アップデートのしくみを変えたら上げる（古いアプリには、まるごとアップデートを使ってもらう）
+const appDir = path.join(__dirname)   // アプリの中身（Resources/app）
 
 let found = null   // 見つけたアップデート { version, small, file, notes }
 let ready = null   // ダウンロードが終わって、入れかえを待っているもの
 
-// 今のアプリの「土台」（これが同じなら、コードだけ入れかえればOK）
-const myBase = () => `electron-${process.versions.electron}+u${UPDATE_FORMAT}`
+// 今のアプリの「土台」（これが同じなら、ファイルだけ入れかえればOK。build/manifest.js と同じ作り方）
+function myBase() {
+  const deps = require('./package.json').dependencies || {}
+  const hash = crypto.createHash('sha256').update(JSON.stringify(deps)).digest('hex').slice(0, 12)
+  return `electron-${process.versions.electron}+deps-${hash}+u${UPDATE_FORMAT}`
+}
+
+// 自分のファイルとくらべて、変わったもの・なくなったものを出す
+function diffFiles(files) {
+  const changed = []
+  for (const [rel, [sha, size]] of Object.entries(files)) {
+    const full = path.join(appDir, rel)
+    let mine = ''
+    try { mine = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex') } catch {}
+    if (mine !== sha) changed.push({ rel, sha, size })
+  }
+  const gone = []
+  const walk = (dir) => {
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name)
+      const rel = path.relative(appDir, full).split(path.sep).join('/')
+      if (rel === 'node_modules') continue
+      if (fs.statSync(full).isDirectory()) walk(full)
+      else if (!files[rel]) gone.push(rel)
+    }
+  }
+  walk(appDir)
+  return { changed, gone }
+}
 
 async function getJson(url) {
   const res = await fetch(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'ai-crew' } })
@@ -27,6 +58,7 @@ async function getJson(url) {
 // いちばん新しい Release を見る
 // 返すもの：{ version, notes, small, size } か null（まだ Release がない）
 async function latest(repo) {
+  found = null
   let release
   try {
     release = await getJson(`https://api.github.com/repos/${repo}/releases/latest`)
@@ -36,23 +68,31 @@ async function latest(repo) {
   }
   const version = release.tag_name.replace(/^v/, '')
   const zip = release.assets.find((a) => a.name.endsWith(`-${process.arch}.zip`))
-  const asar = release.assets.find((a) => a.name.endsWith('-app.asar'))
   const info = release.assets.find((a) => a.name === 'update.json')
   if (!zip) return { version, notes: release.body || '', notReady: true }   // GitHub がまだアプリを作っている途中
 
-  let small = false
-  if (app.isPackaged && asar && info) {
-    try { small = (await getJson(info.browser_download_url)).base === myBase() } catch {}
+  // 土台が同じで、アプリの中身がふつうのフォルダ（asar ではない）なら、変わったファイルだけ
+  if (app.isPackaged && info && !__dirname.includes('app.asar')) {
+    try {
+      const manifest = await getJson(info.browser_download_url)
+      if (manifest.base === myBase() && manifest.files) {
+        const { changed, gone } = diffFiles(manifest.files)
+        const pkg = release.assets.find((a) => a.name === 'app-package.json')   // package.json はアプリ用に書きかえられているので Release から
+        const size = changed.reduce((n, f) => n + f.size, 0)
+        found = { version, delta: true, changed, gone, repo, pkg, file: { size } }
+        return { version, notes: release.body || '', small: true, size, count: changed.length }
+      }
+    } catch {}
   }
-  found = { version, small, file: small ? asar : zip }
-  return { version, notes: release.body || '', small, size: found.file.size }
+  found = { version, small: false, file: zip }
+  return { version, notes: release.body || '', small: false, size: zip.size }
 }
 
 // ファイルをダウンロード（進み具合つき）
-async function download(url, savePath, onProgress) {
+async function download(url, savePath, onProgress = () => {}) {
   const res = await fetch(url, { headers: { 'User-Agent': 'ai-crew' } })
   if (!res.ok) throw new Error('ダウンロードできなかったよ（' + res.status + '）')
-  const total = Number(res.headers.get('content-length')) || found.file.size || 0
+  const total = Number(res.headers.get('content-length')) || 0
   const file = fs.createWriteStream(savePath)
   let got = 0
   let last = 0
@@ -77,12 +117,10 @@ function run(cmd, args) {
 }
 
 // アプリが閉じたあとに動く、入れかえ用のスクリプト
-// （コードだけ）
-const SMALL_SCRIPT = `
+// （変わったファイルだけ。$WORK/files の中身を Resources/app に上書きする。なくなったファイルは apply() で消す）
+const DELTA_SCRIPT = `
   while kill -0 "$OLD_PID" 2>/dev/null; do sleep 0.3; done
-  RES="$NOW_APP/Contents/Resources"
-  cp "$RES/app.asar" "$WORK/old.asar" || exit 1
-  if ! cp "$NEW_FILE" "$RES/app.asar"; then cp "$WORK/old.asar" "$RES/app.asar"; fi
+  cp -R "$WORK/files/." "$NOW_APP/Contents/Resources/app/" || exit 1
   plutil -replace CFBundleShortVersionString -string "$VERSION" "$NOW_APP/Contents/Info.plist"
   plutil -replace CFBundleVersion -string "$VERSION" "$NOW_APP/Contents/Info.plist"
   codesign --force --deep --sign - "$NOW_APP" 2>/dev/null
@@ -124,10 +162,25 @@ async function prepare(onProgress) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-crew-update-'))
   try {
     let file
-    if (found.small) {
-      // 名前を .asar にすると Electron が特別あつかいするので、別の名前で保存する
-      file = path.join(work, 'app-new.bin')
-      await download(found.file.browser_download_url, file, onProgress)
+    if (found.delta) {
+      // 変わったファイルだけ。GitHub のそのバージョンのところから取って、ハッシュが合うか確かめる
+      file = path.join(work, 'files')
+      const total = found.file.size
+      let got = 0
+      for (const f of found.changed) {
+        if (f.rel.includes('..')) throw new Error('ファイルの名前がおかしいよ')
+        const save = path.join(file, f.rel)
+        fs.mkdirSync(path.dirname(save), { recursive: true })
+        const url = f.rel === 'package.json' && found.pkg
+          ? found.pkg.browser_download_url
+          : `https://raw.githubusercontent.com/${found.repo}/v${found.version}/${f.rel.split('/').map(encodeURIComponent).join('/')}`
+        await download(url, save)
+        const sha = crypto.createHash('sha256').update(fs.readFileSync(save)).digest('hex')
+        if (sha !== f.sha) throw new Error(`${f.rel} の中身が合わなかったよ（もう一度ためしてね）`)
+        got += f.size
+        onProgress(got, total)
+      }
+      fs.mkdirSync(file, { recursive: true })
     } else {
       const zip = path.join(work, 'update.zip')
       const dir = path.join(work, 'new')
@@ -137,7 +190,7 @@ async function prepare(onProgress) {
       if (!name) throw new Error('zip の中にアプリがなかったよ')
       file = path.join(dir, name)
     }
-    ready = { file, work, place, small: found.small, version: found.version }
+    ready = { file, work, place, delta: Boolean(found.delta), gone: found.gone || [], version: found.version }
     return { ok: true }
   } catch (err) {
     fs.rmSync(work, { recursive: true, force: true })
@@ -148,8 +201,13 @@ async function prepare(onProgress) {
 // アプリを閉じて入れかえる（入れかえたら自動で開く）
 function apply() {
   if (!ready) return false
+  // 新しいバージョンでなくなったファイルを消す（アプリの中身のフォルダの中だけ）
+  for (const rel of ready.gone) {
+    const full = path.resolve(appDir, rel)
+    if (full.startsWith(appDir + path.sep) && !rel.includes('..')) fs.rmSync(full, { force: true })
+  }
   const home = os.homedir()
-  const helper = spawn('/bin/bash', ['-c', ready.small ? SMALL_SCRIPT : FULL_SCRIPT], {
+  const helper = spawn('/bin/bash', ['-c', ready.delta ? DELTA_SCRIPT : FULL_SCRIPT], {
     detached: true,
     stdio: 'ignore',
     env: {

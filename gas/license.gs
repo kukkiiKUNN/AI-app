@@ -4,11 +4,12 @@
 // 管理者キーは「プロジェクトの設定 → スクリプト プロパティ」の ADMIN_KEY に入れる（ここには書かない）
 //
 // シート「codes」の列：
-// コード | Macの上限 | 回数の上限 | 使った回数 | 使っているMac | メモ | 使える | 作った日
+// コード | Macの上限 | 回数の上限 | 使った回数 | 使っているMac | メモ | 使える | 作った日 | パスワード
+// パスワードは「塩:ハッシュ」の形で入る（そのままの文字は入らない）。空にすると、次に使う人が新しく作れる
 // 上限が 0 のときは「無制限」
 
 const SHEET = 'codes'
-const HEAD = ['コード', 'Macの上限', '回数の上限', '使った回数', '使っているMac', 'メモ', '使える', '作った日']
+const HEAD = ['コード', 'Macの上限', '回数の上限', '使った回数', '使っているMac', 'メモ', '使える', '作った日', 'パスワード']
 
 function doPost(e) {
   let data = {}
@@ -81,7 +82,19 @@ function info(row) {
     memo: String(row[5] || ''),
     active: row[6] !== false && String(row[6]).toUpperCase() !== 'FALSE',
     created: row[7] ? Utilities.formatDate(new Date(row[7]), 'Asia/Tokyo', 'yyyy/MM/dd') : '',
+    pass: String(row[8] || ''),
   }
+}
+
+// パスワード：塩をまぜてハッシュにする
+function hashOf(password, salt) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ':' + password, Utilities.Charset.UTF_8)
+  return Utilities.base64Encode(bytes)
+}
+function passOk(c, password) {
+  if (!c.pass) return true
+  const [salt, hash] = c.pass.split(':')
+  return typeof password === 'string' && password.length > 0 && hashOf(password, salt) === hash
 }
 
 function publicInfo(c) {
@@ -111,6 +124,19 @@ function handle(data) {
   const has = c.macList.includes(mac)
 
   if (action === 'activate') {
+    // パスワード：まだなければ作ってもらう。もうあれば、合っているときだけ
+    const password = typeof data.password === 'string' ? data.password : ''
+    if (!c.pass) {
+      if (!password) return { ok: false, need: 'create' }
+      if (password.length < 6 || password.length > 100) return { ok: false, need: 'create', error: 'パスワードは6文字以上にしてね' }
+      const salt = Utilities.getUuid()
+      c.pass = salt + ':' + hashOf(password, salt)
+      found.sh.getRange(found.at, 9).setValue(c.pass)
+    } else if (!password) {
+      return { ok: false, need: 'enter' }
+    } else if (!passOk(c, password)) {
+      return { ok: false, need: 'enter', error: 'パスワードがちがうよ' }
+    }
     if (!has) {
       if (c.maxMacs && c.macs >= c.maxMacs) return { ok: false, error: `このコードは上限の${c.maxMacs}台まで使われているよ` }
       c.macList.push(mac)
@@ -129,6 +155,7 @@ function handle(data) {
     return publicInfo(c)
   }
   if (action === 'release') {
+    if (!passOk(c, data.password)) return { ok: false, error: 'パスワードがちがうよ' }
     found.sh.getRange(found.at, 5).setValue(c.macList.filter((m) => m !== mac).join(','))
     return { ok: true }
   }
@@ -140,6 +167,8 @@ function listCodes() {
   return rows.filter((r) => r[0]).map((r) => {
     const c = info(r)
     delete c.macList   // Macの番号は送らない
+    c.hasPass = Boolean(c.pass)
+    delete c.pass      // パスワードのハッシュも送らない
     return c
   }).reverse()   // 新しいものが上
 }
@@ -177,5 +206,6 @@ function updateCode(data) {
   if (data.maxRuns !== undefined) found.sh.getRange(found.at, 3).setValue(Math.max(0, Math.floor(Number(data.maxRuns) || 0)))
   if (data.resetMacs) found.sh.getRange(found.at, 5).setValue('')
   if (data.resetRuns) found.sh.getRange(found.at, 4).setValue(0)
+  if (data.resetPass) found.sh.getRange(found.at, 9).setValue('')   // パスワードを忘れたとき
   return { ok: true, codes: listCodes() }
 }

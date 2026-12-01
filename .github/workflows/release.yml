@@ -48,16 +48,13 @@ jobs:
         if: steps.check.outputs.skip != '1'
         run: npm run dist
 
-      - name: 小さいアップデート用のファイルを作る
+      - name: 変わったファイルだけのアップデート用の一覧を作る
         if: steps.check.outputs.skip != '1'
         run: |
           V="${TAG#v}"
-          cp "dist/mac-arm64/AI Crew.app/Contents/Resources/app.asar" "dist/AI-Crew-$V-app.asar"
-          node -e "
-            const base = 'electron-' + require('electron/package.json').version + '+u1'
-            require('fs').writeFileSync('dist/update.json', JSON.stringify({ version: '$V', base }))
-            console.log(base)
-          "
+          node build/manifest.js "dist/mac-arm64/AI Crew.app" "$V" > dist/update.json
+          cp "dist/mac-arm64/AI Crew.app/Contents/Resources/app/package.json" dist/app-package.json
+          node -e "const m=require('./dist/update.json'); console.log(m.base, Object.keys(m.files).length + ' files')"
 
       - name: 更新内容（CHANGELOG のこのバージョンのところ）
         if: steps.check.outputs.skip != '1'
@@ -75,4 +72,4 @@ jobs:
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "AI Crew $TAG" --notes-file notes.md
           # ファイル名の空白は - にする（GitHub が . に変えてしまうので）
           for f in dist/*.zip dist/*.dmg; do mv "$f" "$(echo "$f" | sed 's/AI Crew/AI-Crew/')"; done
-          gh release upload "$TAG" dist/*.zip dist/*.dmg dist/*-app.asar dist/update.json --clobber
+          gh release upload "$TAG" dist/*.zip dist/*.dmg dist/update.json dist/app-package.json --clobber

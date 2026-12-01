@@ -1638,3 +1638,11 @@ body.chat-mode .chat-view {
 .stage-col { position: relative; }
 .stage-col > .doc-view { z-index: 6; }
 body.chat-mode .stage-acts { position: absolute; top: 12px; right: 14px; }
+
+/* ロック画面のパスワード */
+.lock-pass { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.lock-pass .lock-field:not(:first-child) { padding-right: 20px; }
+.lock .lock-pass input { font-family: -apple-system, sans-serif; letter-spacing: .02em; }
+.lock-other { align-self: center; margin-top: 2px; padding: 6px 12px; border: 0; border-radius: 999px; background: transparent; color: rgba(255, 255, 255, .55); font-size: 12px; cursor: pointer; }
+.lock-other:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+#licReleasePass { width: 150px; }

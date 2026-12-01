@@ -1,6 +1,6 @@
 {
   "name": "ai-team",
-  "version": "0.26.0-beta",
+  "version": "0.27.0-beta",
   "description": "いろんなAIに1画面からまとめて指示を出すMacアプリ",
   "main": "main.js",
   "scripts": {
@@ -32,9 +32,6 @@
       "CHANGELOG.md",
       "app/**/*",
       "package.json"
-    ],
-    "asarUnpack": [
-      "approve-mcp.js"
     ],
     "afterPack": "build/after-pack.js",
     "icon": "icon.png",
@@ -68,6 +65,7 @@
           "path": "/Applications"
         }
       ]
-    }
+    },
+    "asar": false
   }
 }

@@ -29,6 +29,7 @@ function renderLicense() {
       <h2 class="license-label">ライセンスキー</h2>
       <div class="license-card license-key"><code>${esc(st.code)}</code>
         <button id="licCopy" class="set-btn" type="button">コピー</button>
+        <input id="licReleasePass" class="hidden" type="password" placeholder="パスワード" aria-label="無効化のパスワード" autocomplete="current-password">
         <button id="licRelease" class="set-btn" type="button">このMacで無効化</button>
       </div>
       <p class="license-hint">別のMacに移すときは、ここで無効化してから移行先でキーを入力してね。</p>
@@ -54,13 +55,23 @@ function renderLicense() {
         $('licenseMessage').textContent = await window.api.licenseCopy() ? 'ライセンスキーをコピーしたよ' : 'コピーできなかったよ'
       } catch { $('licenseMessage').textContent = 'コピーできなかったよ' }
     }
+    // 無効化にはパスワードが必要（1回目に押すと入力欄が出る）
     $('licRelease').onclick = async () => {
-      if (pending || !window.confirm('このMacのライセンスを無効化しますか？')) return
+      const pass = $('licReleasePass')
+      if (pass.classList.contains('hidden')) {
+        pass.classList.remove('hidden')
+        $('licRelease').textContent = '無効化する'
+        $('licenseMessage').textContent = '無効化するには、パスワードを入れてね'
+        pass.focus()
+        return
+      }
+      if (pending || !pass.value) return pass.focus()
       $('licRelease').disabled = true
       pending = true
       try {
         if (refreshJob) await refreshJob
-        state = await window.api.licenseRelease()
+        state = await window.api.licenseRelease(pass.value)
+        pass.value = ''
         renderLicense()
         showLock()
       } catch {
@@ -112,6 +123,12 @@ async function useCode(code, button) {
   try {
     if (refreshJob) await refreshJob
     state = await window.api.licenseActivate(code)
+    if (state.need) {
+      // コードは合っていた。次はパスワード（作る／入れる）
+      setPassMode(state.need, state.pendingCode)
+      $('lockMsg').textContent = state.error || ''
+      return
+    }
     if (state.ok && !state.error) {
       $('licCode').value = ''
       $('licCode').dispatchEvent(new Event('input'))
@@ -139,6 +156,63 @@ async function useCode(code, button) {
   }
 }
 
+// ===== パスワード（はじめて：作る／ほかのMac：入れる／2回目から：ログイン）=====
+let passMode = ''      // '' | 'create' | 'enter' | 'login'
+let pendingCode = ''   // パスワードの前に入れたコード
+const SUB = {
+  '': '製品コードを入れて、クルーを呼ぼう',
+  create: 'パスワードを作ってね。次からはコードではなく、これでログインするよ',
+  enter: 'このコードのパスワードを入れてね',
+  login: 'パスワードでログイン',
+}
+function setPassMode(mode, code = '') {
+  passMode = mode
+  if (code) pendingCode = code
+  $('lockCodeField').classList.toggle('hidden', Boolean(mode))
+  $('lockPassBox').classList.toggle('hidden', !mode)
+  $('lockPass2Field').classList.toggle('hidden', mode !== 'create')
+  $('lockOtherCode').classList.toggle('hidden', mode === 'create' && !state?.again)
+  $('lockPass').autocomplete = mode === 'create' ? 'new-password' : 'current-password'
+  lock.querySelector('.lock-sub').textContent = mode === 'login' && state?.code ? `${state.code} のパスワードでログイン` : SUB[mode]
+  $('lockPass').value = ''
+  $('lockPass2').value = ''
+  if (mode && !lock.classList.contains('hidden')) setTimeout(() => $('lockPass').focus(), 30)
+}
+$('lockPassGo').onclick = async () => {
+  if (pending) return
+  const pass = $('lockPass').value
+  if (!pass) return $('lockPass').focus()
+  if (passMode === 'create') {
+    if (pass.length < 6) { $('lockMsg').textContent = 'パスワードは6文字以上にしてね'; return }
+    if (pass !== $('lockPass2').value) { $('lockMsg').textContent = '確認のパスワードが同じじゃないよ'; return $('lockPass2').focus() }
+  }
+  pending = true
+  $('lockPassGo').disabled = true
+  $('lockMsg').textContent = passMode === 'login' ? '確認中…' : 'コードとパスワードを確認中…'
+  try {
+    state = passMode === 'login' ? await window.api.licenseLogin(pass) : await window.api.licenseActivate(pendingCode || undefined, pass)
+    if (state.ok && !state.error) {
+      renderLicense()
+      await playUnlock()
+      passMode = ''
+      showLock()
+      clearUnlock()
+      focusUnlocked()
+    } else {
+      $('lockMsg').textContent = state.error || 'うまくいかなかったよ'
+      $('lockPass').select()
+    }
+  } catch {
+    $('lockMsg').textContent = '確認できなかったよ。もう一度試してね。'
+  } finally {
+    pending = false
+    $('lockPassGo').disabled = false
+  }
+}
+$('lockPass').onkeydown = (e) => { if (e.key === 'Enter') (passMode === 'create' && !$('lockPass2').value ? $('lockPass2').focus() : $('lockPassGo').click()) }
+$('lockPass2').onkeydown = (e) => { if (e.key === 'Enter') $('lockPassGo').click() }
+$('lockOtherCode').onclick = () => { setPassMode(''); $('lockMsg').textContent = ''; $('lockCode').focus() }
+
 // ===== ロック画面 =====
 function updateComplete() {
   field.classList.toggle('code-complete', /^AITM(?:-[A-Z0-9]{4}){3}$/i.test($('lockCode').value.trim()))
@@ -149,6 +223,13 @@ function showLock() {
   lock.classList.toggle('hidden', !locked)
   if (locked) startBlob($('lockBlob'))
   else stopBlob()
+  // ログイン（2回目から）か、パスワードを作る・入れるところか
+  if (locked) {
+    const mode = state.login ? 'login' : state.need || (passMode && pendingCode ? passMode : '')
+    if (mode !== passMode || opening) setPassMode(mode, state.pendingCode)
+  } else if (passMode) {
+    setPassMode('')
+  }
   $('lockMsg').textContent = locked ? (state.error || state.warn || '') : ''
   if (opening) $('lockCode').focus()
 }
@@ -269,6 +350,7 @@ function renderAdmin() {
           <button class="set-btn" data-do="copy">コピー</button>
           <button class="set-btn" data-do="resetMacs" title="使っているMacを全部外す">台数を0に</button>
           <button class="set-btn" data-do="resetRuns">回数を0に</button>
+          <button class="set-btn" data-do="resetPass" title="パスワードを忘れたとき。次に使う人が新しく作れる" ${c.hasPass ? '' : 'disabled'}>${c.hasPass ? 'パスワードを消す' : 'パスワードなし'}</button>
           <label class="switch" title="使える／止める"><input type="checkbox" data-do="active" ${c.active ? 'checked' : ''} aria-label="使える"><i></i></label>
         </div>
       </div>`).join('') || '<p class="lic-empty">まだコードがないよ。上で作ってね</p>'}</div>
@@ -302,6 +384,7 @@ function renderAdmin() {
     item.querySelector('[data-do=copy]').onclick = (e) => copy(code, e.target)
     item.querySelector('[data-do=resetMacs]').onclick = () => update({ resetMacs: true })
     item.querySelector('[data-do=resetRuns]').onclick = () => update({ resetRuns: true })
+    item.querySelector('[data-do=resetPass]').onclick = () => update({ resetPass: true })
     item.querySelector('[data-do=active]').onchange = (e) => update({ active: e.target.checked })
     item.querySelectorAll('[data-set]').forEach((input) => {
       input.onchange = () => update({ [input.dataset.set]: Math.max(0, Math.floor(+input.value || 0)) })
