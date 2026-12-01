@@ -3,3 +3,4 @@ my-settings.js
 .ai-team/
 .DS_Store
 dist/
+package-lock.json

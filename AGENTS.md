@@ -73,14 +73,14 @@
   - 比べ方（main.js の `isNewer`）：数字が大きい方が新しい。数字が同じなら正式版の方が新しい（`1.0.0` > `1.0.0-beta`）
 - ドキュメントだけの変更なら version は上げなくてOK（Release も作られない）
 - コミットメッセージは日本語で、ユーザーが読んでわかるように書く
-- 部品を足したら `npm install` して `package-lock.json` もコミットする（Actions は `npm ci` で入れる）
+- `package-lock.json` はコミットしない（前のフォルダ版のアプリの `git pull` が、手元の package-lock.json とぶつかって止まるため。Actions は `npm install`）
 - アプリに入るファイルは package.json の `build.files`。**新しい .js を main 側に足したら、ここにも足す**
 
 ## 作業が終わったら（リリース）
 
 1. 動作確認（できる範囲で。`node --check main.js` などの文法チェックは最低限）
 2. `CHANGELOG.md` の一番上に、日付・バージョン・担当（Claude / GPT）・変更点を追記
-3. `package.json` と `package-lock.json` の version を上げて、日本語のコミットメッセージで main に push
+3. `package.json` の version を上げて、日本語のコミットメッセージで main に push
 4. 数分で GitHub Actions が Releases にアプリを作って、ユーザーのアプリに「アップデートあり」が出る（タグは自動。手で打たなくてOK）
 
 ## 注意

@@ -2,6 +2,10 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-12-01 v0.27.2-beta（Claude）
+- フォルダ版のアプリでアップデートすると「package-lock.json would be overwritten by merge」で止まっていたのを直した
+  - package-lock.json をリポジトリから外した（手元で npm install したときにできるファイルとぶつかっていた）。Actions は npm install で入れる
+
 ## 2026-12-01 v0.27.1-beta（Claude）
 - v0.27.0 のアプリ版が GitHub で作れなかったのを直した（ファイルの一覧を作るところで、アプリの場所の書き方がまちがっていた）。中身は v0.27.0 と同じ
 
