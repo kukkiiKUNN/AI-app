@@ -26,5 +26,5 @@ walk(root)
 
 // 土台：Electron と部品（dependencies）が同じなら、ファイルだけ入れかえればOK
 const deps = crypto.createHash('sha256').update(JSON.stringify(pkg.dependencies || {})).digest('hex').slice(0, 12)
-const base = `electron-${require('electron/package.json').version}+deps-${deps}+u2`
+const base = `electron-${require('electron/package.json').version}+deps-${deps}+u3`   // updater.js の UPDATE_FORMAT と同じ数にする
 process.stdout.write(JSON.stringify({ version, base, files }))

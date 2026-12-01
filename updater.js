@@ -13,7 +13,7 @@ const os = require('os')
 const path = require('path')
 
 const crypto = require('crypto')
-const UPDATE_FORMAT = 2   // アップデートのしくみを変えたら上げる（古いアプリには、まるごとアップデートを使ってもらう）
+const UPDATE_FORMAT = 3   // アップデートのしくみを変えたら上げる（古いアプリには、まるごとアップデートを使ってもらう）
 const appDir = path.join(__dirname)   // アプリの中身（Resources/app）
 
 let found = null   // 見つけたアップデート { version, small, file, notes }
@@ -92,7 +92,9 @@ async function latest(repo) {
 async function download(url, savePath, onProgress = () => {}) {
   const res = await fetch(url, { headers: { 'User-Agent': 'ai-crew' } })
   if (!res.ok) throw new Error('ダウンロードできなかったよ（' + res.status + '）')
-  const total = Number(res.headers.get('content-length')) || 0
+  // 圧縮して送られてくるとき（GitHub の raw など）は content-length が圧縮後の大きさなので、比べない（中身はハッシュで確かめる）
+  const zipped = res.headers.get('content-encoding')
+  const total = zipped ? 0 : Number(res.headers.get('content-length')) || 0
   const file = fs.createWriteStream(savePath)
   let got = 0
   let last = 0

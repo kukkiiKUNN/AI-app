@@ -777,7 +777,8 @@ function renderLog(u) {
     return
   }
   const who = (w) => (/claude/i.test(w) ? 'claude' : /gpt|codex/i.test(w) ? 'codex' : 'other')
-  const extra = u?.notes ? `<article class="up-item fresh"><div class="up-head"><b>${verText(u.latest)}</b><span class="up-tag">これから入る</span></div><ul>${lite(u.notes)}</ul></article>` : ''
+  const same = (a, b) => String(a || '').replace(/^v/, '') === String(b || '').replace(/^v/, '')
+  const extra = u?.notes && !log.some((item) => same(item.version, u.latest)) ? `<article class="up-item fresh"><div class="up-head"><b>${verText(u.latest)}</b><span class="up-tag">これから入る</span></div><ul>${lite(u.notes)}</ul></article>` : ''
   box.innerHTML = extra + log.map((item) => `
     <article class="up-item${item.fresh ? ' fresh' : ''}${item.mine ? ' mine' : ''}">
       <div class="up-head">
