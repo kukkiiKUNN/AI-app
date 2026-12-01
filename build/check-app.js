@@ -36,8 +36,22 @@ function check(file) {
 // index.html が読みこむスクリプト
 for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/g)) check(path.resolve(root, 'app', m[1]))
 for (const [, to] of Object.entries(map)) if (!to.endsWith('/')) check(path.resolve(root, 'app', to))
-// main 側（package.json の build.files）
-for (const name of ['main.js', 'preload.js', 'approve-mcp.js', 'icon.png']) check(path.join(root, name))
+// main 側（package.json の build.files）。require('./〇〇') で読むファイルもたどる
+function checkMain(file) {
+  if (seen.has(file)) return
+  seen.add(file)
+  if (!fs.existsSync(file)) { missing.push(path.relative(root, file)); return }
+  if (!file.endsWith('.js')) return
+  // my-settings.js は自分のMacだけのファイル（なくてもいい）
+  for (const m of fs.readFileSync(file, 'utf8').matchAll(/require\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g)) {
+    if (/my-settings/.test(m[1])) continue
+    let to = path.resolve(path.dirname(file), m[1])
+    if (!fs.existsSync(to) && fs.existsSync(to + '.js')) to += '.js'
+    else if (!path.extname(to)) to += '.js'
+    checkMain(to)
+  }
+}
+for (const name of ['main.js', 'preload.js', 'approve-mcp.js', 'icon.png']) checkMain(path.join(root, name))
 
 if (missing.length) {
   console.error('アプリに入っていないファイルがあるよ:\n' + missing.map((f) => '  ' + f).join('\n'))

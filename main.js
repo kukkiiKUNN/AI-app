@@ -9,7 +9,9 @@ const settings = require('./settings')
 const license = require('./license')   // 製品コード
 const documents = require('./document')   // 文章のプレビューと書き出し
 const updater = require('./updater')     // アップデート（GitHub の Release から）
-const { setupTalk } = require('./talk')  // ふつうのAIチャット
+// ふつうのAIチャット（読みこめなくても、アプリ全体は止めない。アップデートで直せるように）
+let setupTalk = () => {}
+try { ({ setupTalk } = require('./talk')) } catch (e) { console.error('talk.js を読みこめなかったよ', e) }
 const myVersion = require('./package.json').version
 
 // ===== データの保存場所 =====

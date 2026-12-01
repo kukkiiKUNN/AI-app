@@ -1,6 +1,6 @@
 {
   "name": "ai-team",
-  "version": "0.28.1-beta",
+  "version": "0.28.2-beta",
   "description": "いろんなAIに1画面からまとめて指示を出すMacアプリ",
   "main": "main.js",
   "scripts": {
@@ -27,6 +27,7 @@
       "license.js",
       "document.js",
       "updater.js",
+      "talk.js",
       "approve-mcp.js",
       "icon.png",
       "CHANGELOG.md",
