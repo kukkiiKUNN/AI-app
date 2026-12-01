@@ -2,3 +2,4 @@ node_modules/
 my-settings.js
 .ai-team/
 .DS_Store
+dist/

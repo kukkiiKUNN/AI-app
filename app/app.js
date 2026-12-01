@@ -674,7 +674,7 @@ async function checkUpdate(openBox) {
   }
   checking = false
   if (update.hasNew) {
-    $('verBtn').textContent = `v${update.latest.replace('-beta', '')} が出たよ`
+    $('verBtn').textContent = update.move ? 'アプリ版にできるよ' : `v${update.latest.replace('-beta', '')} が出たよ`
     $('verBtn').classList.add('new')
   }
   renderUpdate()
@@ -711,7 +711,11 @@ function renderUpdate() {
     ? new Date(u.time).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + ' に確認したよ'
     : 'まだ確認してないよ'
   $('upLink').classList.toggle('hidden', !u?.url)
-  if (!$('upGo').dataset.restart) $('upGo').classList.toggle('hidden', !fresh || checking)
+  if (!$('upGo').dataset.restart) {
+    $('upGo').classList.toggle('hidden', !fresh || checking)
+    $('upGo').textContent = u?.move ? 'アプリ版にする' : '更新する'   // フォルダ版からアプリ版への引っ越し
+  }
+  if (u?.move) $('upStateText').textContent = 'アプリ版にできるよ'
   $('upTitle').textContent = fresh ? 'この更新で変わること' : 'アップデート内容'
   renderLog(u)
 }

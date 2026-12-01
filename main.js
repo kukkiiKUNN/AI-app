@@ -8,6 +8,7 @@ const { pathToFileURL, fileURLToPath } = require('url')
 const settings = require('./settings')
 const license = require('./license')   // 製品コード
 const documents = require('./document')   // 文章のプレビューと書き出し
+const updater = require('./updater')     // アップデート（GitHub の Release から）
 const myVersion = require('./package.json').version
 
 // ===== データの保存場所 =====
@@ -753,7 +754,7 @@ function claudeAskArgs() {
   const server = {
     type: 'stdio',
     command: process.execPath,      // Electron を node として使う（node がなくても動く）
-    args: [path.join(__dirname, 'approve-mcp.js')],
+    args: [path.join(__dirname, 'approve-mcp.js').replace('app.asar', 'app.asar.unpacked')],   // アプリ版では asar の外に出してある
     env: { ELECTRON_RUN_AS_NODE: '1', AI_TEAM_PORT: String(approvePort), AI_TEAM_TOKEN: approveToken },
   }
   return ['--mcp-config', JSON.stringify({ mcpServers: { aiteam: server } }),
@@ -1911,81 +1912,54 @@ function localChangelog() {
   try { return pickChangelog(fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8')) } catch { return [] }
 }
 
+// アップデートの確認：GitHub の Release（GitHub Actions が作ったアプリ版）を見る
+// 更新内容は、そのバージョンの CHANGELOG.md から
 ipcMain.handle('check-update', async () => {
   const time = Date.now()
   if (!settings.github || !settings.github.includes('/')) {
     return { now: myVersion, time, log: localChangelog(), error: '設定でGitHubのリポジトリを入れてね' }
   }
-  const url = `https://github.com/${settings.github}/blob/main/CHANGELOG.md`
+  const url = `https://github.com/${settings.github}/releases`
   try {
-    const head = { 'User-Agent': 'ai-team' }
-    const raw = `https://raw.githubusercontent.com/${settings.github}/main/`
-    const res = await fetch(`${raw}package.json?t=${time}`, { headers: head })
-    if (res.status === 404) return { now: myVersion, time, url, log: localChangelog(), error: 'GitHubにまだアプリが上がってないみたい' }
-    if (!res.ok) return { now: myVersion, time, url, log: localChangelog(), error: `確認できなかったよ（${res.status}）` }
-    const latest = (await res.json()).version
-
-    // 更新内容は GitHub の CHANGELOG.md から。とれなければ、最新のコミットの説明
+    const found = await updater.latest(settings.github)
+    if (!found) return { now: myVersion, time, url, log: localChangelog(), error: 'GitHubにまだアプリ版（Release）がないみたい' }
+    const latest = found.version
+    // フォルダ版（npm start・前の入口だけのアプリ）は、バージョンが同じでもアプリ版への引っ越しを出す
+    const move = !app.isPackaged
     let log = []
-    let notes = ''
     try {
-      const c = await fetch(`${raw}CHANGELOG.md?t=${time}`, { headers: head })
+      const c = await fetch(`https://raw.githubusercontent.com/${settings.github}/v${latest}/CHANGELOG.md?t=${time}`, { headers: { 'User-Agent': 'ai-crew' } })
       if (c.ok) log = pickChangelog(await c.text(), latest)
     } catch {}
-    if (!log.some((item) => item.fresh) && isNewer(latest, myVersion)) {
-      try {
-        const c = await fetch(`https://api.github.com/repos/${settings.github}/commits/main`, { headers: head })
-        if (c.ok) notes = (await c.json()).commit.message
-      } catch {}
-    }
     if (!log.length) log = localChangelog()
-
-    return { now: myVersion, latest, time, url, log, notes, hasNew: isNewer(latest, myVersion) }
+    if (found.notReady) {
+      return { now: myVersion, latest, time, url, log, notes: found.notes, hasNew: false, error: `v${latest} をGitHubが作っている途中だよ（数分待ってね）` }
+    }
+    return { now: myVersion, latest, time, url, log, notes: found.notes, move, size: found.size,
+      hasNew: move || isNewer(latest, myVersion) }
   } catch {
     return { now: myVersion, time, url, log: localChangelog(), error: 'ネットにつながらないみたい' }
   }
 })
 
+// ダウンロードして入れかえの準備（入れかえるのは「再起動する」を押したとき）
 ipcMain.handle('do-update', async () => {
   const show = (text) => say('boss', 'update', text)
-  const appDir = __dirname
-  const before = require('./package.json')
-  try {
-    if (fs.existsSync(path.join(appDir, '.git'))) {
-      // git clone したフォルダなら git pull
-      show('GitHubから最新版を取ってきてる…（git pull）')
-      await command('git', ['pull'], appDir)
-    } else {
-      // zipで入れた場合は、main の中身をダウンロードして上書き
-      show('ダウンロード中…')
-      const res = await fetch(`https://codeload.github.com/${settings.github}/tar.gz/refs/heads/main`)
-      if (!res.ok) throw new Error(`ダウンロードできなかったよ（${res.status}）`)
-      const file = path.join(os.tmpdir(), 'ai-team-update.tar.gz')
-      fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()))
-      show('ファイルを入れ替え中…')
-      await command('tar', ['-xzf', file, '--strip-components=1', '-C', appDir])
-      fs.unlinkSync(file)
-    }
-    // 部品（package.json の dependencies）が変わったときだけ npm install
-    const after = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'))
-    const sameParts = JSON.stringify([after.dependencies, after.devDependencies]) ===
-      JSON.stringify([before.dependencies, before.devDependencies])
-    if (sameParts) return { ok: true }
-
-    show('部品をインストール中…（npm install）')
-    try {
-      await command('npm', ['install'], appDir)
-      await command('node', ['node_modules/electron/install.js'], appDir)
-    } catch (err) {
-      return { ok: true, warn: `ファイルは更新できたけど、部品のインストールに失敗したよ。ターミナルで npm install してね（${err.message}）` }
-    }
-    return { ok: true }
-  } catch (err) {
-    return { ok: false, error: err.message }
-  }
+  const mb = (n) => (n / 1024 / 1024).toFixed(1)
+  show(app.isPackaged ? 'ダウンロード中…' : 'アプリ版をダウンロード中…')
+  const r = await updater.prepare((got, total) => show(`ダウンロード中… ${mb(got)} / ${mb(total)} MB`))
+  if (!r.ok) return r
+  if (!app.isPackaged) show('「再起動する」で、アプリケーションフォルダに AI Crew.app を入れて開くよ（Dock の古いアイコンは外してね）')
+  return { ok: true }
 })
 
 ipcMain.handle('restart', () => {
+  // ダウンロードしたものがあれば、閉じたあとに入れかえて開き直す
+  if (updater.apply()) {
+    quitting = true
+    setTimeout(() => app.quit(), 300)
+    return
+  }
   app.relaunch()
   app.exit(0)
 })

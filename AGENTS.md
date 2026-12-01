@@ -53,29 +53,35 @@
 - **付せんの黄色（`--signal`）**：一番大事なボタン（`.main`）と「今の工程」だけ。ほかで使わない
 - AI社員の色（`--claude` `--codex` `--gemini`）は社員を見分けるためだけに使う。ボタンの色にしない
 - 状態の色：`--ok` `--warn` `--bad`
-- 文字：見出し・名前・ボタンは `var(--round)`（ヒラギノ丸ゴ）、本文は `var(--body)`、コードやログは `var(--code)`
+- 文字：見出し・名前・ボタンは `var(--round)`（v0.24 から SF のゴシック）、本文は `var(--body)`、コードやログは `var(--code)`
 - 隠すときは `.hidden`（`display: none !important`）
 - 右のカードは「社員証」：上に AI の色の帯、状態はハンコ風の `.chip`
 
 
 
-- アプリは GitHub の `main` ブランチの `package.json` の `version` を見て、新しければ「アップデートあり」と表示する
-- だから **ユーザーに届けたい変更をしたら、必ず `package.json` の version を上げて main に push する**
+- **v0.25.0-beta から、アプリは本物の「AI Crew.app」**（electron-builder で作る。中身は app.asar に入っている）
+- アプリは GitHub の **Release** を見て、新しければ「アップデートあり」と表示する（updater.js）
+  - コードだけ変わったときは app.asar（数MB）だけ入れかえ、Electron が変わったときはアプリまるごと（zip）
+  - Release は GitHub Actions（.github/workflows/release.yml）が、**タグを push すると自動で作る**（dmg・zip・app.asar・update.json）
+  - 更新内容は、そのタグの CHANGELOG.md のそのバージョンのところ
+  - フォルダ版（npm start・前の入口だけのアプリ）では「アプリ版にする」が出て、~/Applications に AI Crew.app を入れる
 - **今はベータ版**。version は `0.x.y-beta` の形にする
   - バグ修正：`0.6.0-beta` → `0.6.1-beta`
   - 機能追加：`0.6.0-beta` → `0.7.0-beta`
   - 正式版になったら `1.0.0`（`-beta` を外す）。そのあとは `1.0.1`、`1.1.0` …
   - 比べ方（main.js の `isNewer`）：数字が大きい方が新しい。数字が同じなら正式版の方が新しい（`1.0.0` > `1.0.0-beta`）
-  - 画面ではベータ版のあいだ「BETA」の印と「v0.6.0 β」が出る
-- ドキュメントだけの変更なら version は上げなくてOK
-- 最新のコミットメッセージが、アプリの更新画面に「更新内容」としてそのまま出る。**日本語で、ユーザーが読んでわかるように書く**
-- GitHub の Release は使っていない（作らなくてOK）
+- ドキュメントだけの変更なら version は上げなくてOK（タグも打たない）
+- コミットメッセージは日本語で、ユーザーが読んでわかるように書く
+- 部品を足したら `npm install` して `package-lock.json` もコミットする（Actions は `npm ci` で入れる）
+- アプリに入るファイルは package.json の `build.files`。**新しい .js を main 側に足したら、ここにも足す**
 
-## 作業が終わったら
+## 作業が終わったら（リリース）
 
 1. 動作確認（できる範囲で。`node --check main.js` などの文法チェックは最低限）
 2. `CHANGELOG.md` の一番上に、日付・バージョン・担当（Claude / GPT）・変更点を追記
-3. version を上げて、日本語のコミットメッセージで main に push
+3. `package.json` の version を上げて、日本語のコミットメッセージで main に push
+4. **タグを打って push**：`git tag v0.25.0-beta && git push origin v0.25.0-beta`（タグと version が同じでないと Actions が止まる）
+5. 数分で GitHub の Releases にアプリができて、ユーザーのアプリに「アップデートあり」が出る
 
 ## 注意
 

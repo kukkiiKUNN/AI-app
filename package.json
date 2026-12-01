@@ -1,16 +1,73 @@
 {
   "name": "ai-team",
-  "version": "0.24.0-beta",
-  "description": "Claude・Codex・Geminiにまとめて指示を出すMacアプリ",
+  "version": "0.25.0-beta",
+  "description": "いろんなAIに1画面からまとめて指示を出すMacアプリ",
   "main": "main.js",
   "scripts": {
     "start": "node node_modules/electron/install.js && electron .",
+    "dist": "electron-builder --mac zip dmg --arm64 --publish never",
     "make-app": "bash make-app.sh"
   },
   "dependencies": {
     "three": "^0.170.0"
   },
   "devDependencies": {
-    "electron": "^45.0.0"
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "productName": "AI Crew",
+  "author": "kukkiiKUNN",
+  "build": {
+    "appId": "com.cookie.aiteam",
+    "productName": "AI Crew",
+    "files": [
+      "main.js",
+      "preload.js",
+      "settings.js",
+      "license.js",
+      "document.js",
+      "updater.js",
+      "approve-mcp.js",
+      "icon.png",
+      "CHANGELOG.md",
+      "app/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "approve-mcp.js"
+    ],
+    "afterPack": "build/after-pack.js",
+    "icon": "icon.png",
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "identity": null,
+      "target": [
+        "zip",
+        "dmg"
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "AI Crew",
+      "background": "build/background.png",
+      "iconSize": 112,
+      "window": {
+        "width": 660,
+        "height": 420
+      },
+      "contents": [
+        {
+          "x": 180,
+          "y": 220,
+          "type": "file"
+        },
+        {
+          "x": 480,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
   }
 }

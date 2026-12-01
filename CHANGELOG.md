@@ -2,6 +2,16 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-12-01 v0.25.0-beta（Claude）
+- **AI Crew を本物のアプリにした**（前は、デスクトップの ai-team フォルダを読みに行くだけの「入口のアプリ」だった）
+  - electron-builder で、中身を全部入れた「AI Crew.app」を作る。dmg を開いて、アイコンを Applications にドラッグすれば入る（背景の絵は build/background.png）
+  - GitHub Actions（.github/workflows/release.yml）が、タグを push すると Mac で自動でアプリを作って Releases に置く
+  - アップデートは Releases から（updater.js）。コードだけ変わったときは app.asar（数MB）だけ、Electron が変わったときはアプリまるごと入れかえて、自動で開き直す
+  - フォルダ版で開いているときは「アプリ版にする」ボタン。押すと ~/Applications に AI Crew.app を入れて開く（前の入口のアプリ「AI Team.app」は消す）
+  - プロジェクト・設定・ログイン状態はそのまま（保存場所は同じ）。ただし暗号化して保存していた管理者キーと Resend の API キーは、もう一度入れる必要がある
+  - 許可を聞く小さなサーバー（approve-mcp.js）は、アプリの中の asar の外に出して動かす
+  - CLAUDE.md・AGENTS.md：リリースのしかた（version を上げて push → 同じ番号のタグを push）
+
 ## 2026-12-01 v0.24.0-beta（Claude）
 - **デザインを作り直した**（テーマ「夜のスタジオ」）
   - 明るい紙の場所（右のパネル・小窓・カード・お知らせ）をなくして、全部を1つの暗い色でまとめた（style.css の :root の色を入れかえ）
