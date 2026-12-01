@@ -30,10 +30,27 @@ export function initTalk(given) {
   help = given
   window.api.getModelOptions?.().then((m) => { models = m; renderPick() }).catch(() => {})
   window.api.onTalk?.(onTalk)
-  $('sideTalkNew').onclick = () => openTalk(null)
   $('talkNew').onclick = () => openTalk(null)
+  $('sideTalk').onclick = () => openTalk(lastTalk())
+  $('talkFind').oninput = renderList
+  for (const b of $('modeSwitch').children) {
+    b.onclick = () => (b.dataset.mode === 'talk' ? openTalk(lastTalk()) : closeTalk())
+  }
   renderList()
   renderPick()
+  // 前にチャットを開いていたら、チャットから始める
+  if (localStorage.getItem('ai-crew-mode') === 'talk') openTalk(lastTalk())
+}
+
+// 最後に見ていたチャット（なければ新しいチャット）
+function lastTalk() {
+  const id = localStorage.getItem('ai-crew-talk-last')
+  return talks.find((t) => t.id === id) || null
+}
+function setMode(mode) {
+  try { localStorage.setItem('ai-crew-mode', mode) } catch {}
+  $('sideTalk').toggleAttribute('aria-current', mode === 'talk')
+  for (const b of $('modeSwitch').children) b.setAttribute('aria-selected', String(b.dataset.mode === mode))
 }
 
 export function openTalk(talk) {
@@ -45,6 +62,8 @@ export function openTalk(talk) {
   $('talkView').classList.remove('hidden')
   document.body.classList.add('talk-mode')
   if (talk) pick = { who: talk.who, model: talk.model, effort: talk.effort }
+  try { localStorage.setItem('ai-crew-talk-last', talk?.id || '') } catch {}
+  setMode('talk')
   renderTalk()
   renderPick()
   renderList()
@@ -57,22 +76,44 @@ export function closeTalk() {
   document.body.classList.remove('talk-mode')
   $('projectMenu').classList.remove('hidden')
   now = null
-  renderList()
+  setMode('project')
 }
 
-// ===== 左メニューのチャット一覧 =====
+// ===== 左のチャット履歴（今日・昨日・…に分ける） =====
+function dayGroup(time) {
+  const day = 86400000
+  const today = new Date().setHours(0, 0, 0, 0)
+  if (time >= today) return '今日'
+  if (time >= today - day) return '昨日'
+  if (time >= today - 7 * day) return '7日以内'
+  if (time >= today - 30 * day) return '30日以内'
+  return 'それより前'
+}
+
 function renderList() {
-  const list = $('sideTalkList')
-  list.replaceChildren(...talks.map((t) => {
+  const list = $('talkList')
+  const word = $('talkFind').value.trim().toLowerCase()
+  const shown = talks.filter((t) => !word || (t.title || '').toLowerCase().includes(word) ||
+    t.msgs.some((m) => m.text.toLowerCase().includes(word)))
+  const rows = []
+  let group = ''
+  for (const t of shown) {
+    const g = dayGroup(t.time || 0)
+    if (g !== group) {
+      group = g
+      const p = document.createElement('p')
+      p.className = 'talk-group'
+      p.textContent = g
+      rows.push(p)
+    }
     const row = document.createElement('div')
-    row.className = 'side-talk'
+    row.className = 'talk-row'
     const b = document.createElement('button')
-    b.className = 'side-proj'
-    if (t === now && talkOpen()) b.setAttribute('aria-current', 'page')
+    if (t === now) b.setAttribute('aria-current', 'page')
     b.innerHTML = '<i class="talk-dot"></i><span></span>'
     b.querySelector('.talk-dot').style.background = `var(--${t.who})`
     b.querySelector('span').textContent = t.title || '新しいチャット'
-    b.title = AIS[t.who] || ''
+    b.title = t.title || ''
     b.onclick = () => openTalk(t)
     const del = document.createElement('button')
     del.className = 'side-talk-del'
@@ -87,9 +128,40 @@ function renderList() {
       else renderList()
     }
     row.append(b, del)
-    return row
-  }))
+    rows.push(row)
+  }
+  if (!rows.length) {
+    const p = document.createElement('p')
+    p.className = 'talk-none'
+    p.textContent = word ? '見つからなかったよ' : 'まだチャットはないよ'
+    rows.push(p)
+  }
+  list.replaceChildren(...rows)
 }
+
+// タイトルをダブルクリックで名前を変える
+function rename() {
+  if (!now) return
+  const title = $('talkTitle')
+  const input = document.createElement('input')
+  input.className = 'talk-title-edit'
+  input.value = now.title
+  title.replaceWith(input)
+  input.focus()
+  input.select()
+  let ended = false
+  const done = (keep) => {
+    if (ended) return
+    ended = true
+    if (keep && input.value.trim() && now) { now.title = input.value.trim().slice(0, 60); save() }
+    title.textContent = now?.title || '新しいチャット'
+    input.replaceWith(title)
+    renderList()
+  }
+  input.onkeydown = (e) => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false) }
+  input.onblur = () => done(true)
+}
+$('talkTitle').ondblclick = rename
 
 // ===== モデルと考える量のえらぶところ =====
 const short = (name) => String(name || '').split('（')[0].trim()
@@ -324,6 +396,7 @@ function sendNow() {
   now.msgs.push({ role: 'me', text, time: Date.now() })
   now.time = Date.now()
   talks = [now, ...talks.filter((t) => t !== now)]
+  try { localStorage.setItem('ai-crew-talk-last', now.id) } catch {}
   save()
   $('talkInput').value = ''
   fit()

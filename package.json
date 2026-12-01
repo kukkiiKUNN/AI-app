@@ -1,6 +1,6 @@
 {
   "name": "ai-team",
-  "version": "0.28.0-beta",
+  "version": "0.28.1-beta",
   "description": "いろんなAIに1画面からまとめて指示を出すMacアプリ",
   "main": "main.js",
   "scripts": {
