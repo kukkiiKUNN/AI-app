@@ -13,6 +13,7 @@ const EFFORT_TEXT = {
 let talks = []          // 全部のチャット
 let now = null          // 開いているチャット
 let models = null       // AIごとのモデル一覧（main からもらう）
+let icons = {}          // AIのアイコン（Mac に入っているアプリのアイコン。なければ色の丸）
 let help = {}           // app.js からもらう（leaveProject, closeSettings, setSideMenu, ready）
 const live = {}         // チャットID → { text, doing }（返事を書いている途中）
 
@@ -29,6 +30,7 @@ export const talkOpen = () => !$('talkView').classList.contains('hidden')
 export function initTalk(given) {
   help = given
   window.api.getModelOptions?.().then((m) => { models = m; renderPick() }).catch(() => {})
+  window.api.agentIcons?.().then((i) => { icons = i || {}; renderPick(); renderList(); renderTalk() }).catch(() => {})
   window.api.onTalk?.(onTalk)
   $('talkNew').onclick = () => openTalk(null)
   $('sideTalk').onclick = () => openTalk(lastTalk())
@@ -110,8 +112,8 @@ function renderList() {
     row.className = 'talk-row'
     const b = document.createElement('button')
     if (t === now) b.setAttribute('aria-current', 'page')
-    b.innerHTML = '<i class="talk-dot"></i><span></span>'
-    b.querySelector('.talk-dot').style.background = `var(--${t.who})`
+    b.innerHTML = '<span></span>'
+    b.prepend(avatar(t.who, 'av-xs'))
     b.querySelector('span').textContent = t.title || '新しいチャット'
     b.title = t.title || ''
     b.onclick = () => openTalk(t)
@@ -178,10 +180,12 @@ function modelText() {
 }
 
 function renderPick() {
-  const btn = $('talkModel')
-  btn.querySelector('.talk-ai-dot').style.background = `var(--${pick.who})`
+  const btn = $('talkAi')
+  btn.querySelector('.talk-avatar')?.remove()
+  btn.prepend(avatar(pick.who, 'av-s'))
   btn.querySelector('b').textContent = AIS[pick.who]
-  btn.querySelector('small').textContent = modelText()
+  $('talkModel').classList.toggle('hidden', !modelList(pick.who).length)
+  $('talkModel').querySelector('b').textContent = modelText() || 'いつもの'
   const efforts = effortList(pick.who, pick.model)
   if (pick.effort && !efforts.includes(pick.effort)) pick.effort = ''
   $('talkEffort').classList.toggle('hidden', !efforts.length)
@@ -204,8 +208,7 @@ function openMenu(button, items) {
     if (it.head) {
       const h = document.createElement('p')
       h.className = 'talk-menu-head'
-      h.innerHTML = '<i class="talk-ai-dot"></i><span></span><small></small>'
-      h.querySelector('i').style.background = `var(--${it.who})`
+      h.innerHTML = '<span></span><small></small>'
       h.querySelector('span').textContent = it.head
       h.querySelector('small').textContent = it.note || ''
       menu.append(h)
@@ -215,6 +218,7 @@ function openMenu(button, items) {
     b.setAttribute('role', 'menuitemradio')
     b.setAttribute('aria-checked', String(!!it.on))
     b.innerHTML = '<span></span><small></small>'
+    if (it.who) { b.prepend(avatar(it.who, 'av-s')); b.classList.add('with-icon') }
     b.querySelector('span').textContent = it.label
     b.querySelector('small').textContent = it.sub || ''
     b.onclick = () => { closeMenu(); it.go() }
@@ -232,27 +236,37 @@ function closeMenu() {
 document.addEventListener('click', (e) => { if (!e.target.closest('.talk-pill, .talk-menu')) closeMenu() })
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu() })
 
-$('talkModel').onclick = () => {
-  if ($('talkModel').getAttribute('aria-expanded') === 'true') return closeMenu()
+// 1. AIの種類
+$('talkAi').onclick = () => {
+  if ($('talkAi').getAttribute('aria-expanded') === 'true') return closeMenu()
   const ready = help.ready?.() || {}
   // 使えるAIを上に
   const order = Object.keys(AIS).sort((a, b) => (ready[b] === true) - (ready[a] === true))
-  const items = []
+  const items = [{ head: 'AI' }]
   for (const who of order) {
-    items.push({ head: AIS[who], who, note: ready[who] === false ? '未連携' : '' })
-    const choose = (model) => () => { pick = { who, model, effort: who === pick.who ? pick.effort : '' }; remember() }
-    items.push({ label: 'いつもの', sub: 'CLIの標準', on: pick.who === who && !pick.model, go: choose('') })
-    for (const m of modelList(who)) {
-      const name = String(m.name || m.id)
-      items.push({ label: short(name), sub: name.match(/（(.+)）/)?.[1] || '', on: pick.who === who && pick.model === m.id, go: choose(m.id) })
-    }
+    items.push({ who, label: AIS[who], sub: ready[who] === false ? '未連携' : '', on: pick.who === who,
+      go: () => { if (who !== pick.who) pick = { who, model: '', effort: '' }; remember() } })
+  }
+  openMenu($('talkAi'), items)
+}
+
+// 2. そのAIのモデル
+$('talkModel').onclick = () => {
+  if ($('talkModel').getAttribute('aria-expanded') === 'true') return closeMenu()
+  const items = [{ head: AIS[pick.who] + ' のモデル' },
+    { label: 'いつもの', sub: 'CLIの標準', on: !pick.model, go: () => { pick.model = ''; remember() } }]
+  for (const m of modelList(pick.who)) {
+    const name = String(m.name || m.id)
+    items.push({ label: short(name), sub: name.match(/（(.+)）/)?.[1] || '', on: pick.model === m.id, go: () => { pick.model = m.id; remember() } })
   }
   openMenu($('talkModel'), items)
 }
 
+// 3. 使用量
 $('talkEffort').onclick = () => {
   if ($('talkEffort').getAttribute('aria-expanded') === 'true') return closeMenu()
-  const items = [{ label: 'いつもの', sub: 'CLIの標準', on: !pick.effort, go: () => { pick.effort = ''; remember() } }]
+  const items = [{ head: '使用量（多いほどじっくり考えるけど、遅くなって使用量も増える）' },
+    { label: 'いつもの', sub: 'CLIの標準', on: !pick.effort, go: () => { pick.effort = ''; remember() } }]
   for (const e of effortList(pick.who, pick.model)) {
     items.push({ label: EFFORT_TEXT[e] || e, sub: e, on: pick.effort === e, go: () => { pick.effort = e; remember() } })
   }
@@ -272,11 +286,20 @@ function renderTalk() {
   feed.scrollTop = feed.scrollHeight
 }
 
-function avatar(who) {
+// AIのアイコン（アプリのアイコンがあればそれ、なければ色の丸に頭文字）
+function avatar(who, size = '') {
   const a = document.createElement('i')
-  a.className = 'talk-avatar'
-  a.style.background = `var(--${who})`
-  a.textContent = (AIS[who] || '?').slice(0, who === 'codex' ? 2 : 1)
+  a.className = 'talk-avatar' + (size ? ' ' + size : '')
+  if (icons[who]) {
+    a.classList.add('has-icon')
+    const img = document.createElement('img')
+    img.src = icons[who]
+    img.alt = ''
+    a.append(img)
+  } else {
+    a.style.background = `var(--${who})`
+    a.textContent = (AIS[who] || '?').slice(0, who === 'codex' ? 2 : 1)
+  }
   return a
 }
 

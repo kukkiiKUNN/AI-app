@@ -488,10 +488,13 @@
         <textarea id="talkInput" rows="1" placeholder="AIにメッセージを送る（Enterで送信・Shift+Enterで改行）" aria-label="メッセージ"></textarea>
         <div class="talk-tools">
           <div class="talk-pick">
-            <button id="talkModel" class="talk-pill" aria-haspopup="menu" aria-expanded="false" title="AIとモデル"><i class="talk-ai-dot"></i><b>Claude</b><small></small><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+            <button id="talkAi" class="talk-pill" aria-haspopup="menu" aria-expanded="false" title="AIの種類"><b>Claude</b><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
           </div>
           <div class="talk-pick">
-            <button id="talkEffort" class="talk-pill" aria-haspopup="menu" aria-expanded="false" title="考える量（多いほどじっくり考えるけど、遅くなって使用量も増える）"><span>考える量</span><b>いつもの</b><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+            <button id="talkModel" class="talk-pill" aria-haspopup="menu" aria-expanded="false" title="モデル"><span>モデル</span><b>いつもの</b><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+          </div>
+          <div class="talk-pick">
+            <button id="talkEffort" class="talk-pill" aria-haspopup="menu" aria-expanded="false" title="使用量（多いほどじっくり考えるけど、遅くなって使用量も増える）"><span>使用量</span><b>いつもの</b><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
           </div>
           <button id="talkSend" class="talk-send" aria-label="送る" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15.5v-11M5.5 9L10 4.5 14.5 9"/></svg></button>
           <button id="talkStop" class="talk-send stop hidden" aria-label="止める"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5"/></svg></button>

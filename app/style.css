@@ -1863,3 +1863,15 @@ body.talk-mode .bell-wrap, body.talk-mode #folderPath, body.talk-mode #projectMe
 }
 body.talk-mode #verBtn { margin-left: auto; }
 .talk-view.talk-empty .talk-feed { padding: 0; overflow: hidden; }
+
+/* AIのアイコン（アプリのアイコンがあるとき） */
+.talk-avatar.has-icon { background: none; overflow: hidden; }
+.talk-avatar { position: relative; }
+.talk-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.talk-avatar.av-s, .talk-avatar.av-xs { min-width: 0; }
+.talk-avatar.av-s { width: 18px; height: 18px; font-size: 8.5px; }
+.talk-avatar.av-xs { width: 16px; height: 16px; font-size: 7.5px; }
+.talk-menu button.with-icon { padding-left: 10px; align-items: center; }
+.talk-menu button.with-icon[aria-checked="true"]::before { content: none; }
+.talk-menu button.with-icon[aria-checked="true"] { background: rgba(255, 255, 255, .08); }
+.talk-menu-head { font-weight: 600; line-height: 1.4; }
