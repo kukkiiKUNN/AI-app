@@ -5,6 +5,11 @@ const ask = (name) => (...args) => ipcRenderer.invoke(name, ...args)
 contextBridge.exposeInMainWorld('api', {
   onMessage: (fn) => ipcRenderer.on('ai', (e, msg) => fn(msg)),
 
+  // ふつうのAIチャット
+  talkSend: ask('talk-send'),
+  talkStop: ask('talk-stop'),
+  onTalk: (fn) => ipcRenderer.on('talk', (e, msg) => fn(msg)),
+
   // 画面がちゃんと開けたら main に知らせる（開けなかったときの直し方のため）
   ready: ask('renderer-ready'),
 

@@ -458,6 +458,40 @@
     <section id="projectList" class="project-list" aria-label="登録済みのプロジェクト"></section>
   </main>
 
+  <!-- ふつうのAIチャット -->
+  <section id="talkView" class="talk-view talk-empty hidden" aria-label="AIチャット">
+    <div class="talk-bar">
+      <h2 id="talkTitle">新しいチャット</h2>
+      <button id="talkNew" class="ghost small talk-new"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14 3.5l2.5 2.5L8 14.5 4.5 15.5 5.5 12z M12.5 5l2.5 2.5"/></svg>新しいチャット</button>
+    </div>
+    <div id="talkFeed" class="talk-feed" aria-live="polite"></div>
+    <div class="talk-dock">
+      <div class="talk-hello">
+        <h1>何を話そう？</h1>
+        <div id="talkStarters" class="talk-starters">
+          <button type="button" data-say="この文章をわかりやすく直して：">文章を直す</button>
+          <button type="button" data-say="次のことを調べて、かんたんにまとめて：">調べてまとめる</button>
+          <button type="button" data-say="このコードのどこがおかしいか教えて：">コードを見る</button>
+          <button type="button" data-say="アイデアを10個出して：">アイデア出し</button>
+        </div>
+      </div>
+      <div class="talk-box">
+        <textarea id="talkInput" rows="1" placeholder="AIにメッセージを送る（Enterで送信・Shift+Enterで改行）" aria-label="メッセージ"></textarea>
+        <div class="talk-tools">
+          <div class="talk-pick">
+            <button id="talkModel" class="talk-pill" aria-haspopup="menu" aria-expanded="false" title="AIとモデル"><i class="talk-ai-dot"></i><b>Claude</b><small></small><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+          </div>
+          <div class="talk-pick">
+            <button id="talkEffort" class="talk-pill" aria-haspopup="menu" aria-expanded="false" title="考える量（多いほどじっくり考えるけど、遅くなって使用量も増える）"><span>考える量</span><b>いつもの</b><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 8l4 4 4-4"/></svg></button>
+          </div>
+          <button id="talkSend" class="talk-send" aria-label="送る" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15.5v-11M5.5 9L10 4.5 14.5 9"/></svg></button>
+          <button id="talkStop" class="talk-send stop hidden" aria-label="止める"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1.5"/></svg></button>
+        </div>
+      </div>
+      <p class="talk-note">チャットでは、AIはファイルを書きかえないよ。作るものがあるときはプロジェクトでたのんでね。</p>
+    </div>
+  </section>
+
   <section id="projectView" class="project-view hidden" aria-label="プロジェクト詳細">
     <main class="workplace">
       <div class="stage-col">
@@ -550,6 +584,8 @@
       <button id="sideNew" class="side-new">＋ 新しいプロジェクト</button>
       <p class="side-group">プロジェクト</p>
       <nav id="sideProjectList" class="side-projects" aria-label="プロジェクト"></nav>
+      <p class="side-group side-group-talk">チャット<button id="sideTalkNew" class="side-talk-new" aria-label="新しいチャット" title="新しいチャット">＋</button></p>
+      <nav id="sideTalkList" class="side-projects side-talks" aria-label="チャット"></nav>
       <nav class="side-list" aria-label="メニュー">
         <button id="sideProjects" class="side-item">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.5v8.5a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5V8a1.5 1.5 0 0 0-1.5-1.5H10L8.3 4.3a1 1 0 0 0-.8-.3H4a1.5 1.5 0 0 0-1.5 1.5z"/></svg>

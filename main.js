@@ -9,6 +9,7 @@ const settings = require('./settings')
 const license = require('./license')   // 製品コード
 const documents = require('./document')   // 文章のプレビューと書き出し
 const updater = require('./updater')     // アップデート（GitHub の Release から）
+const { setupTalk } = require('./talk')  // ふつうのAIチャット
 const myVersion = require('./package.json').version
 
 // ===== データの保存場所 =====
@@ -1335,6 +1336,7 @@ ipcMain.handle('stop', () => {
 // ===== 製品コード =====
 ipcMain.handle('license-status', () => license.status())
 ipcMain.handle('license-quick', () => license.quick())
+setupTalk({ cmdFor, throughShell, settings, getWin: () => win })
 ipcMain.handle('license-activate', (e, code, password) => license.activate(code, password))
 ipcMain.handle('license-login', (e, password) => license.login(password))
 ipcMain.handle('license-release', (e, password) => license.release(password))

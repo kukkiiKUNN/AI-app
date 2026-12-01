@@ -4,6 +4,7 @@ import { setSideMenu } from './side-menu.js'
 import { KINDS, kindOf } from './kinds.js'
 import { openDoc, closeDoc, docOpen, DOC_KINDS } from './doc-view.js'
 import { setView, chatRender, chatAdd, chatPeople } from './chat-view.js'
+import { initTalk, openTalk, closeTalk, talkOpen } from './talk.js'
 
 const $ = (id) => document.getElementById(id)
 const AGENTS = Object.keys(PEOPLE)   // 使えるAI全部（office.js の PEOPLE）
@@ -317,6 +318,7 @@ function renderAppearance() {
 }
 
 function openProject(project) {
+  closeTalk()
   if (project !== current) closeDoc()
   current = project
   chatRender(project)
@@ -1088,11 +1090,13 @@ $('recheckBtn').onclick = checkAccounts
 $('sideProjects').onclick = () => {
   setSideMenu(false)
   closeSettings()
+  closeTalk()
   if (current) $('projectMenuBtn').click()
 }
 $('sideNew').onclick = () => {
   setSideMenu(false)
   closeSettings()
+  closeTalk()
   if (current) $('projectMenuBtn').click()
   $('folderBtn').click()
 }
@@ -1128,10 +1132,18 @@ $('sideSettings').onclick = () => {
 function markSide() {
   renderSideProjects()
   const setting = !$('setBox').classList.contains('hidden')
-  $('sideProjects').toggleAttribute('aria-current', !setting && !current)
+  $('sideProjects').toggleAttribute('aria-current', !setting && !current && !talkOpen())
   $('sideSettings').toggleAttribute('aria-current', setting)
 }
 new MutationObserver(markSide).observe($('projectMenu'), { attributes: true, attributeFilter: ['class'] })
+
+// ふつうのAIチャット（プロジェクトを開いていたら、一覧にもどってから開く）
+initTalk({
+  leaveProject: () => { if (current) $('projectMenuBtn').click() },
+  closeSettings,
+  setSideMenu,
+  ready: () => aiReady,
+})
 markSide()
 $('projectMenuBtn').addEventListener('click', closeSettings)   // 上のバーの「← プロジェクト一覧」でも閉じる
 

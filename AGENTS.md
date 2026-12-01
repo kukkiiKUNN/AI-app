@@ -22,6 +22,8 @@
 | `app/office.js` | 3D オフィス |
 | `document.js` `app/doc-view.js` | 文章のプレビュー（A4の紙）と書き出し（Word＝textutil、PDF＝printToPDF、Google ドキュメント＝`gas/docs.gs`） |
 | `app/chat-view.js` | チャットの見た目（設定の viewMode が chat のとき。`body.chat-mode`） |
+| `app/talk.js` | ふつうのAIチャット（左メニューの「チャット」。プロジェクトとは別。会話は localStorage の ai-crew-talks） |
+| `talk.js` | ふつうのAIチャットで AI を動かす（読むだけ・からっぽの talk-room フォルダで。返事は 'talk' で少しずつ送る） |
 | `license.js` | 製品コード（GAS に確認、実行の回数を数える、管理者のコード作り） |
 | `gas/license.gs` `gas/README.md` | 製品コードのサーバー（スプレッドシートの GAS）と作り方 |
 | `app/license-ui.js` | 製品コードの画面（ロック画面、設定 → ライセンス、管理者） |
@@ -62,7 +64,7 @@
 
 - **v0.25.0-beta から、アプリは本物の「AI Crew.app」**（electron-builder で作る。中身は app.asar に入っている）
 - アプリは GitHub の **Release** を見て、新しければ「アップデートあり」と表示する（updater.js）
-  - ふつうは変わったファイルだけ入れかえる（アプリの中身は asar ではなくフォルダ。update.json のファイル一覧とくらべて、raw.githubusercontent.com のそのタグから取る）。Electron や dependencies が変わったときはアプリまるごと（zip）。アップデートのしくみを変えたら updater.js の UPDATE_FORMAT を上げる
+  - ふつうは変わったファイルだけ入れかえる（アプリの中身は asar ではなくフォルダ。update.json のファイル一覧とくらべて、raw.githubusercontent.com のそのタグから取る。raw は圧縮して届くので、大きさではなくハッシュで確かめる）。Electron や dependencies が変わったときはアプリまるごと（zip）。アップデートのしくみを変えたら updater.js の UPDATE_FORMAT を上げる
   - Release は GitHub Actions（.github/workflows/release.yml）が、**main に push して package.json の version が新しいと自動で作る**（タグ・dmg・zip・update.json・app-package.json）
   - 更新内容は、そのタグの CHANGELOG.md のそのバージョンのところ
   - フォルダ版（npm start・前の入口だけのアプリ）では「アプリ版にする」が出て、~/Applications に AI Crew.app を入れる
