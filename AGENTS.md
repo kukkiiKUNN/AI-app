@@ -62,7 +62,7 @@
 - **v0.25.0-beta から、アプリは本物の「AI Crew.app」**（electron-builder で作る。中身は app.asar に入っている）
 - アプリは GitHub の **Release** を見て、新しければ「アップデートあり」と表示する（updater.js）
   - コードだけ変わったときは app.asar（数MB）だけ入れかえ、Electron が変わったときはアプリまるごと（zip）
-  - Release は GitHub Actions（.github/workflows/release.yml）が、**タグを push すると自動で作る**（dmg・zip・app.asar・update.json）
+  - Release は GitHub Actions（.github/workflows/release.yml）が、**main に push して package.json の version が新しいと自動で作る**（タグ・dmg・zip・app.asar・update.json）
   - 更新内容は、そのタグの CHANGELOG.md のそのバージョンのところ
   - フォルダ版（npm start・前の入口だけのアプリ）では「アプリ版にする」が出て、~/Applications に AI Crew.app を入れる
 - **今はベータ版**。version は `0.x.y-beta` の形にする
@@ -70,7 +70,7 @@
   - 機能追加：`0.6.0-beta` → `0.7.0-beta`
   - 正式版になったら `1.0.0`（`-beta` を外す）。そのあとは `1.0.1`、`1.1.0` …
   - 比べ方（main.js の `isNewer`）：数字が大きい方が新しい。数字が同じなら正式版の方が新しい（`1.0.0` > `1.0.0-beta`）
-- ドキュメントだけの変更なら version は上げなくてOK（タグも打たない）
+- ドキュメントだけの変更なら version は上げなくてOK（Release も作られない）
 - コミットメッセージは日本語で、ユーザーが読んでわかるように書く
 - 部品を足したら `npm install` して `package-lock.json` もコミットする（Actions は `npm ci` で入れる）
 - アプリに入るファイルは package.json の `build.files`。**新しい .js を main 側に足したら、ここにも足す**
@@ -79,9 +79,8 @@
 
 1. 動作確認（できる範囲で。`node --check main.js` などの文法チェックは最低限）
 2. `CHANGELOG.md` の一番上に、日付・バージョン・担当（Claude / GPT）・変更点を追記
-3. `package.json` の version を上げて、日本語のコミットメッセージで main に push
-4. **タグを打って push**：`git tag v0.25.0-beta && git push origin v0.25.0-beta`（タグと version が同じでないと Actions が止まる）
-5. 数分で GitHub の Releases にアプリができて、ユーザーのアプリに「アップデートあり」が出る
+3. `package.json` と `package-lock.json` の version を上げて、日本語のコミットメッセージで main に push
+4. 数分で GitHub Actions が Releases にアプリを作って、ユーザーのアプリに「アップデートあり」が出る（タグは自動。手で打たなくてOK）
 
 ## 注意
 

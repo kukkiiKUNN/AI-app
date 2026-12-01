@@ -1,47 +1,55 @@
 # ===== Mac 用のアプリ（AI Crew.app）を自動で作って Release に付ける =====
-# タグ（例：v0.25.0-beta）を push すると動く。手順は AGENTS.md の「リリース」
+# main に push して、package.json の version がまだ Release になっていなければ動く
+# （タグは Release を作るときに自動でできる。手で打たなくてOK）
 
 name: リリース
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json']
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref_name }}
-  cancel-in-progress: true
+  group: release
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: macos-latest   # Apple Silicon の Mac
     env:
-      TAG: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: コードを取ってくる
         uses: actions/checkout@v4
 
+      - name: このバージョンの Release がもうあるか見る
+        id: check
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "skip=1" >> "$GITHUB_OUTPUT"; echo "$TAG はもうあるので作らない"; fi
+
       - name: Node.js を準備
+        if: steps.check.outputs.skip != '1'
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
       - name: 必要なものをインストール
+        if: steps.check.outputs.skip != '1'
         run: npm ci
 
-      - name: タグとアプリのバージョンが同じか確かめる
-        run: |
-          V=$(node -p "require('./package.json').version")
-          [ "v$V" = "$TAG" ] || { echo "package.json は $V、タグは $TAG。そろえてね"; exit 1; }
-
       - name: アプリを作る
+        if: steps.check.outputs.skip != '1'
         run: npm run dist
 
       - name: 小さいアップデート用のファイルを作る
+        if: steps.check.outputs.skip != '1'
         run: |
           V="${TAG#v}"
           cp "dist/mac-arm64/AI Crew.app/Contents/Resources/app.asar" "dist/AI-Crew-$V-app.asar"
@@ -52,6 +60,7 @@ jobs:
           "
 
       - name: 更新内容（CHANGELOG のこのバージョンのところ）
+        if: steps.check.outputs.skip != '1'
         run: |
           V="${TAG#v}"
           awk -v v="$V" '
@@ -61,8 +70,9 @@ jobs:
           [ -s notes.md ] || echo "更新内容は CHANGELOG.md を見てね" > notes.md
 
       - name: Release を作ってファイルを付ける
+        if: steps.check.outputs.skip != '1'
         run: |
-          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --title "AI Crew $TAG" --notes-file notes.md
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "AI Crew $TAG" --notes-file notes.md
           # ファイル名の空白は - にする（GitHub が . に変えてしまうので）
           for f in dist/*.zip dist/*.dmg; do mv "$f" "$(echo "$f" | sed 's/AI Crew/AI-Crew/')"; done
           gh release upload "$TAG" dist/*.zip dist/*.dmg dist/*-app.asar dist/update.json --clobber

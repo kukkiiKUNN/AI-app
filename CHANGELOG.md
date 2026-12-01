@@ -2,6 +2,10 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-12-01 v0.25.1-beta（Claude）
+- アプリ版を作る GitHub Actions を、タグではなく「main に push して version が新しくなったら」動くようにした（タグは Release を作るときに自動でできる）
+  - リリースのしかたは前と同じ：version を上げて main に push するだけ
+
 ## 2026-12-01 v0.25.0-beta（Claude）
 - **AI Crew を本物のアプリにした**（前は、デスクトップの ai-team フォルダを読みに行くだけの「入口のアプリ」だった）
   - electron-builder で、中身を全部入れた「AI Crew.app」を作る。dmg を開いて、アイコンを Applications にドラッグすれば入る（背景の絵は build/background.png）
