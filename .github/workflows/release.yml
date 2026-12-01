@@ -47,6 +47,10 @@ jobs:
         if: steps.check.outputs.skip != '1'
         run: npm run dist
 
+      - name: 画面が読みこむファイルが全部アプリに入っているか確かめる
+        if: steps.check.outputs.skip != '1'
+        run: node build/check-app.js "dist/mac-arm64/AI Crew.app"
+
       - name: 変わったファイルだけのアップデート用の一覧を作る
         if: steps.check.outputs.skip != '1'
         run: |

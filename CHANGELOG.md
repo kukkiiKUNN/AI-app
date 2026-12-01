@@ -2,6 +2,13 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-12-01 v0.27.3-beta（Claude）
+- アプリ版（AI Crew.app）で画面が動かず、ボタンが全部反応しなかったのを直した
+  - 原因：アプリを作る道具（electron-builder）が、部品の中の examples フォルダを入れないので、3D で使う OrbitControls.js と RoundedBoxGeometry.js がアプリに入っていなかった
+  - この2つを app/vendor/three-addons/ に入れて、そこから読むようにした（index.html の importmap）
+  - GitHub Actions で、画面が読みこむファイルが全部アプリに入っているか確かめるようにした（build/check-app.js）。足りなければ Release を作らない
+  - 画面が15秒たっても動き出さないときは、main から「アップデートする？」と聞くようにした（画面がこわれていてもアップデートできる）
+
 ## 2026-12-01 v0.27.2-beta（Claude）
 - フォルダ版のアプリでアップデートすると「package-lock.json would be overwritten by merge」で止まっていたのを直した
   - package-lock.json をリポジトリから外した（手元で npm install したときにできるファイルとぶつかっていた）。Actions は npm install で入れる

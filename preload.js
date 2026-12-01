@@ -5,6 +5,9 @@ const ask = (name) => (...args) => ipcRenderer.invoke(name, ...args)
 contextBridge.exposeInMainWorld('api', {
   onMessage: (fn) => ipcRenderer.on('ai', (e, msg) => fn(msg)),
 
+  // 画面がちゃんと開けたら main に知らせる（開けなかったときの直し方のため）
+  ready: ask('renderer-ready'),
+
   // 文章のプレビューと書き出し
   readDoc: ask('doc-read'),
   exportDoc: ask('doc-export'),

@@ -165,6 +165,7 @@ app.whenReady().then(() => {
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   })
   win.loadFile(path.join(__dirname, 'app', 'index.html'))
+  watchRenderer()
   // ×で閉じても、アプリは裏で動き続ける（Dockのアイコンでまた開ける）
   win.on('close', (e) => {
     if (quitting) return
@@ -1954,6 +1955,29 @@ ipcMain.handle('do-update', async () => {
   if (!app.isPackaged) show('「再起動する」で、アプリケーションフォルダに AI Crew.app を入れて開くよ（Dock の古いアイコンは外してね）')
   return { ok: true }
 })
+
+// ===== 画面が開けなかったとき =====
+// 画面のファイルが足りないなどで動かないと、アップデートのボタンも押せない
+// → 15秒たっても画面から「開けたよ」が来なければ、main から直接アップデートを聞く
+let rendererReady = false
+ipcMain.handle('renderer-ready', () => { rendererReady = true })
+function watchRenderer() {
+  setTimeout(async () => {
+    if (rendererReady || !win || win.isDestroyed()) return
+    const found = settings.github ? await updater.latest(settings.github).catch(() => null) : null
+    const canUpdate = found && !found.notReady && (isNewer(found.version, myVersion) || !app.isPackaged)
+    const pick = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      message: '画面がうまく開けなかったよ',
+      detail: canUpdate ? `新しいバージョン（v${found.version}）にすると直るかも。アップデートする？` : 'アプリを終わらせて、もう一度開いてみてね。',
+      buttons: canUpdate ? ['アップデートする', 'あとで'] : ['OK'],
+    })
+    if (!canUpdate || pick !== 0) return
+    const r = await updater.prepare(() => {})
+    if (!r.ok) return dialog.showMessageBoxSync(win, { type: 'error', message: 'アップデートできなかったよ', detail: r.error })
+    if (updater.apply()) { quitting = true; setTimeout(() => app.quit(), 300) }
+  }, 15000)
+}
 
 ipcMain.handle('restart', () => {
   // ダウンロードしたものがあれば、閉じたあとに入れかえて開き直す

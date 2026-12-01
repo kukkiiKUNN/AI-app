@@ -2154,3 +2154,6 @@ function renderHelpers() {
   }
 }
 setInterval(renderHelpers, 500)
+
+// ここまで来たら画面はちゃんと動いている（main.js の「画面が開けなかったとき」のため）
+window.api.ready?.()
