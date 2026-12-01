@@ -1334,6 +1334,7 @@ ipcMain.handle('stop', () => {
 
 // ===== 製品コード =====
 ipcMain.handle('license-status', () => license.status())
+ipcMain.handle('license-quick', () => license.quick())
 ipcMain.handle('license-activate', (e, code, password) => license.activate(code, password))
 ipcMain.handle('license-login', (e, password) => license.login(password))
 ipcMain.handle('license-release', (e, password) => license.release(password))

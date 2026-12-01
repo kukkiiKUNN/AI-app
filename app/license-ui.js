@@ -422,4 +422,10 @@ function refreshLicense() {
 }
 document.addEventListener('license-pane', refreshLicense)
 renderLicense()
-refreshLicense()
+// まずはこのMacに保存してある分だけで、すぐロック画面を出す（サーバーの確認はそのあと）
+Promise.resolve(window.api.licenseQuick?.()).then((quick) => {
+  if (quick && !state) { state = quick; showLock() }
+}).catch(() => {}).finally(() => {
+  document.documentElement.classList.remove('booting')
+  refreshLicense()
+})

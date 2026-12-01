@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="booting">
 <head>
   <meta charset="UTF-8">
   <title>AI Crew</title>
@@ -566,7 +566,8 @@
     <div id="sideGrab" class="side-grab" title="右に引っぱるとメニュー"></div>
   </aside>
   <script type="module" src="side-menu.js"></script>
-  <script type="module" src="app.js"></script>
   <script type="module" src="license-ui.js"></script>
+  <script type="module" src="app.js"></script>
+  <script>setTimeout(() => document.documentElement.classList.remove('booting'), 4000)</script>
 </body>
 </html>

@@ -106,6 +106,18 @@ async function status() {
   return view(saved, { ok: false, error: r.error })
 }
 
+// 起動してすぐ用：サーバーに聞かずに、このMacに保存してあるものだけで決める（ロック画面をすぐ出すため）
+// ログイン済みのときは null（ちゃんとした確認は status() でやる）
+function quick() {
+  if (!needed()) return view({})
+  const saved = readSaved()
+  if (isAdmin()) return view(saved, { ok: true, admin: true })
+  if (!saved.code) return view(saved, { ok: false })
+  if (!saved.pass) return view(saved, { ok: false, need: 'create', again: true })
+  if (!unlocked) return view(saved, { ok: false, login: true })
+  return null
+}
+
 // コードを入れる（パスワードも）
 // 1回目：コードだけ送る → サーバーが「パスワードを作って」(create) か「パスワードを入れて」(enter) と返す
 // 2回目：コードとパスワードを送る → OKならこのMacで使えるようになる
@@ -215,4 +227,4 @@ async function admin(action, data = {}) {
 }
 const isAdmin = () => !!adminKey()
 
-module.exports = { needed, status, activate, login, release, copyCode, useOnce, adminLogin, adminLogout, admin, isAdmin }
+module.exports = { needed, quick, status, activate, login, release, copyCode, useOnce, adminLogin, adminLogout, admin, isAdmin }

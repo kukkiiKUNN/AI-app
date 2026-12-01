@@ -1663,3 +1663,6 @@ body.chat-mode .chat-view {
 .lock-other { align-self: center; margin-top: 2px; padding: 6px 12px; border: 0; border-radius: 999px; background: transparent; color: rgba(255, 255, 255, .55); font-size: 12px; cursor: pointer; }
 .lock-other:hover { color: #fff; background: rgba(255, 255, 255, .08); }
 #licReleasePass { width: 150px; }
+
+/* 起動してすぐ：ロック画面を出すか決まるまで、うしろの画面を見せない（ロック画面が遅れて出るのを防ぐ） */
+html.booting body > *:not(#lockBox) { visibility: hidden; }

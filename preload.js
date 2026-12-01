@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
 
   // 製品コード
   licenseStatus: ask('license-status'),
+  licenseQuick: ask('license-quick'),
   licenseActivate: ask('license-activate'),
   licenseRelease: ask('license-release'),
   licenseLogin: ask('license-login'),
