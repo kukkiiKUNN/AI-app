@@ -2,6 +2,13 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-12-02 v0.29.0-beta（Claude）
+- Windows 版を作るようにした（ベータ）。Release に Mac 版（dmg・zip）と Windows 版（AI-Crew-Setup-…-x64.exe）の両方を置く
+  - GitHub Actions で Mac と Windows を同時に作る（Windows は Mac が作った Release に、インストーラーを付ける）
+  - Mac と Windows のちがいは platform.js にまとめた（AI の CLI の探し方、npm の .cmd の動かし方、AI をまとめて止める、ターミナルを開く）
+  - アップデートは Windows でもアプリの中からできる（変わったファイルだけ上書き。まるごとのときはインストーラーを静かに動かす）
+  - Windows では、×で閉じると終了する（Dock がないので）。左上の信号ボタンの場所をつめた。送信は Ctrl+Enter。Word は .doc で書き出す
+
 ## 2026-12-02 v0.28.3-beta（Claude）
 - AIチャットの下のえらぶところを「AI」「モデル」「使用量」の3つに分けた
   - AI をえらぶと、モデルはそのAIのものだけが出る。使用量は、えらべるAI・モデルのときだけ出る

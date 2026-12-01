@@ -13,6 +13,7 @@ const os = require('os')
 const path = require('path')
 
 const crypto = require('crypto')
+const { IS_WIN } = require('./platform')
 const UPDATE_FORMAT = 3   // アップデートのしくみを変えたら上げる（古いアプリには、まるごとアップデートを使ってもらう）
 const appDir = path.join(__dirname)   // アプリの中身（Resources/app）
 
@@ -67,7 +68,8 @@ async function latest(repo) {
     throw err
   }
   const version = release.tag_name.replace(/^v/, '')
-  const zip = release.assets.find((a) => a.name.endsWith(`-${process.arch}.zip`))
+  // まるごとのとき：Mac は zip、Windows はインストーラー（.exe）
+  const zip = release.assets.find((a) => a.name.endsWith(`-${process.arch}.${IS_WIN ? 'exe' : 'zip'}`))
   const info = release.assets.find((a) => a.name === 'update.json')
   if (!zip) return { version, notes: release.body || '', notReady: true }   // GitHub がまだアプリを作っている途中
 
@@ -144,6 +146,7 @@ const FULL_SCRIPT = `
 
 // 入れる場所
 function placeOf() {
+  if (IS_WIN) return app.isPackaged ? path.dirname(process.execPath) : path.join(os.tmpdir(), 'ai-crew-install')   // Windows はインストーラーが入れる
   if (app.isPackaged) return path.resolve(process.execPath, '..', '..', '..')   // .../AI Crew.app
   return path.join(os.homedir(), 'Applications', 'AI Crew.app')                // フォルダ版からの引っ越し先
 }
@@ -183,6 +186,10 @@ async function prepare(onProgress) {
         onProgress(got, total)
       }
       fs.mkdirSync(file, { recursive: true })
+    } else if (IS_WIN) {
+      // Windows：インストーラーをダウンロード（入れかえはアプリを閉じたあと、インストーラーがやる）
+      file = path.join(work, 'AI-Crew-Setup.exe')
+      await download(found.file.browser_download_url, file, onProgress)
     } else {
       const zip = path.join(work, 'update.zip')
       const dir = path.join(work, 'new')
@@ -208,6 +215,7 @@ function apply() {
     const full = path.resolve(appDir, rel)
     if (full.startsWith(appDir + path.sep) && !rel.includes('..')) fs.rmSync(full, { force: true })
   }
+  if (IS_WIN) return applyWin()
   const home = os.homedir()
   const helper = spawn('/bin/bash', ['-c', ready.delta ? DELTA_SCRIPT : FULL_SCRIPT], {
     detached: true,
@@ -224,6 +232,20 @@ function apply() {
     },
   })
   helper.unref()
+  return true
+}
+
+// Windows：変わったファイルはその場で上書きして開きなおす。まるごとのときはインストーラーを静かに動かす
+function applyWin() {
+  if (ready.delta) {
+    fs.cpSync(ready.file, appDir, { recursive: true, force: true })
+    fs.rmSync(ready.work, { recursive: true, force: true })
+    app.relaunch()
+    return true
+  }
+  // /S = 何も聞かずに入れる、--force-run = 入れ終わったら開く
+  const args = app.isPackaged ? ['/S', '--force-run'] : []
+  spawn(ready.file, args, { detached: true, stdio: 'ignore' }).unref()
   return true
 }
 

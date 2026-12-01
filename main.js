@@ -6,6 +6,7 @@ const fs = require('fs')
 const os = require('os')
 const { pathToFileURL, fileURLToPath } = require('url')
 const settings = require('./settings')
+const { IS_WIN, IS_MAC, findIn, fixSpawn, killTree, openTerminal } = require('./platform')   // Mac と Windows のちがい
 const license = require('./license')   // 製品コード
 const documents = require('./document')   // 文章のプレビューと書き出し
 const updater = require('./updater')     // アップデート（GitHub の Release から）
@@ -100,11 +101,18 @@ try {
   const versions = fs.readdirSync(nvm).sort((a, b) => (isNewer(a, b) ? -1 : 1))
   for (const v of versions) places.unshift(path.join(nvm, v, 'bin'))
 } catch {}
-process.env.PATH = [...places, process.env.PATH].join(':')
+// Windows：npm で入れたもの（%APPDATA%\npm）など
+if (IS_WIN) {
+  places.length = 0
+  places.push(path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm'),
+    path.join(home, '.local', 'bin'), path.join(home, '.bun', 'bin'),
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'nodejs'), 'C:\\Program Files\\nodejs')
+}
+process.env.PATH = [...places, process.env.PATH].join(path.delimiter)
 
 // ターミナルと同じ PATH と設定（環境変数）ももらう（.zshrc の設定もふくめて）
 // Finder から開いたアプリは LANG などが足りず、AI によっては何も言わずに終わってしまうため
-for (const shellCmd of ['/bin/zsh -ilc "echo __ENV__; env"', '/bin/bash -lc "echo __ENV__; env"']) {
+for (const shellCmd of IS_WIN ? [] : ['/bin/zsh -ilc "echo __ENV__; env"', '/bin/bash -lc "echo __ENV__; env"']) {
   try {
     const lines = execSync(shellCmd, { timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] })
       .toString().split('__ENV__').pop().split('\n')
@@ -119,7 +127,7 @@ for (const shellCmd of ['/bin/zsh -ilc "echo __ENV__; env"', '/bin/bash -lc "ech
       else if (process.env[key] === undefined) process.env[key] = value   // アプリにないものだけ足す
     }
     if (shellPath) {
-      process.env.PATH = shellPath + ':' + process.env.PATH
+      process.env.PATH = shellPath + path.delimiter + process.env.PATH
       break
     }
   } catch {}
@@ -127,11 +135,7 @@ for (const shellCmd of ['/bin/zsh -ilc "echo __ENV__; env"', '/bin/bash -lc "ech
 
 // コマンドの場所を探す（見つからなければ null）
 function findCmd(name) {
-  for (const dir of process.env.PATH.split(':')) {
-    const file = path.join(dir, name)
-    try { if (fs.statSync(file).isFile()) return file } catch {}
-  }
-  return null
+  return findIn(name)
 }
 
 // 設定で場所が指定されていればそれを使う。その場所のフォルダも PATH に足す（node が同じ所にあることが多い）
@@ -140,7 +144,7 @@ function cmdFor(name) {
   const custom = (settings[PATH_KEYS[name] || name + 'Path'] || '').trim()
   if (custom) {
     const dir = path.dirname(custom)
-    if (!process.env.PATH.split(':').includes(dir)) process.env.PATH = dir + ':' + process.env.PATH
+    if (!process.env.PATH.split(path.delimiter).includes(dir)) process.env.PATH = dir + path.delimiter + process.env.PATH
     return custom
   }
   // Cursor は新しい版だと「agent」という名前のこともある
@@ -164,7 +168,7 @@ app.whenReady().then(() => {
     minWidth: 1100,
     minHeight: 700,
     backgroundColor: '#0b0d12',
-    titleBarStyle: 'hiddenInset',
+    ...(IS_MAC ? { titleBarStyle: 'hiddenInset' } : { autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png') }),
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   })
   win.loadFile(path.join(__dirname, 'app', 'index.html'))
@@ -172,6 +176,8 @@ app.whenReady().then(() => {
   // ×で閉じても、アプリは裏で動き続ける（Dockのアイコンでまた開ける）
   win.on('close', (e) => {
     if (quitting) return
+    // Windows には Dock がないので、×で閉じたら終了する（作業中なら聞く）
+    if (!IS_MAC) { e.preventDefault(); app.quit(); return }
     e.preventDefault()
     win.hide()
   })
@@ -196,14 +202,14 @@ app.on('before-quit', (e) => {
     const pick = dialog.showMessageBoxSync({
       type: 'question',
       message: 'まだAIが作業中だよ',
-      detail: '終了すると作業が止まるよ。裏で続けることもできるよ（Dockのアイコンでいつでも戻れる）',
-      buttons: ['裏で続ける', '止めて終了'],
+      detail: IS_MAC ? '終了すると作業が止まるよ。裏で続けることもできるよ（Dockのアイコンでいつでも戻れる）' : '終了すると作業が止まるよ',
+      buttons: IS_MAC ? ['裏で続ける', '止めて終了'] : ['やめる（続ける）', '止めて終了'],
       defaultId: 0,
       cancelId: 0,
     })
     if (pick === 0) {
       e.preventDefault()
-      if (win && !win.isDestroyed()) win.hide()
+      if (IS_MAC && win && !win.isDestroyed()) win.hide()
       return
     }
   }
@@ -422,18 +428,13 @@ function run(who, cmd, args, folder, onLine, extraEnv = {}) {
     if (stopped) return done({ ok: false, text: '', error: '停止しました' })
     const realCmd = cmd
     ;[cmd, args] = throughShell(who, cmd, args)
+    let more
+    ;[cmd, args, more] = fixSpawn(cmd, args)
 
-    const group = process.platform !== 'win32'
-    const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: group, stdio: ['ignore', 'pipe', 'pipe'] })
+    const p = spawn(cmd, args, { cwd: folder, env: { ...process.env, ...extraEnv }, detached: !IS_WIN, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], ...more })
     let forceTimer
-    const kill = (signal) => {
-      if (!p.pid) return
-      try {
-        // AIが起動したコマンドも同じグループで止める
-        if (group) process.kill(-p.pid, signal)
-        else p.kill(signal)
-      } catch {}
-    }
+    // AIが起動したコマンドもまとめて止める
+    const kill = (signal) => killTree(p, signal === 'SIGKILL')
     const child = {
       stop(signal = 'SIGTERM') {
         kill(signal)
@@ -1339,6 +1340,7 @@ ipcMain.handle('stop', () => {
 ipcMain.handle('license-status', () => license.status())
 ipcMain.handle('license-quick', () => license.quick())
 setupTalk({ cmdFor, throughShell, settings, getWin: () => win })
+if (IS_WIN) app.setAppUserModelId('com.cookie.aiteam')   // Windows の通知に名前を出す
 ipcMain.handle('license-activate', (e, code, password) => license.activate(code, password))
 ipcMain.handle('license-login', (e, password) => license.login(password))
 ipcMain.handle('license-release', (e, password) => license.release(password))
@@ -1707,6 +1709,7 @@ const TOOLS = {
   claude: {
     cmd: 'claude',
     install: 'curl -fsSL https://claude.ai/install.sh | bash',
+    win_install: 'irm https://claude.ai/install.ps1 | iex',
     login: 'claude auth login',
     logout: 'claude auth logout',
     test: ['-p', '「OK」とだけ返事して', '--output-format', 'stream-json', '--verbose'],
@@ -1766,7 +1769,9 @@ const TOOLS = {
 function quick(cmd, args, seconds, who = '') {
   return new Promise((done) => {
     ;[cmd, args] = throughShell(who, cmd, args)
-    const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let more
+    ;[cmd, args, more] = fixSpawn(cmd, args)
+    const p = spawn(cmd, args, { cwd: os.tmpdir(), env: process.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], ...more })
     let out = ''
     const timer = setTimeout(() => { out += '\n（時間切れ）'; p.kill() }, seconds * 1000)
     p.stdout.on('data', (d) => (out += d))
@@ -1850,12 +1855,8 @@ ipcMain.handle('where-node', () => ({ node: findCmd('node'), path: process.env.P
 
 // ターミナルを開いてコマンドを打つ（ログインはブラウザが開くので、ターミナルでやる）
 ipcMain.handle('open-terminal', (e, who, what) => {
-  const command = TOOLS[who][what]
-  const text = command.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-  spawn('osascript', [
-    '-e', 'tell application "Terminal" to activate',
-    '-e', `tell application "Terminal" to do script "${text}"`,
-  ])
+  const command = (IS_WIN && TOOLS[who]['win_' + what]) || TOOLS[who][what]
+  openTerminal(command)
   return command
 })
 
@@ -1881,7 +1882,8 @@ function isNewer(a, b) {
 // コマンドを動かして終わるまで待つ（失敗したらエラー）
 function command(cmd, args, folder) {
   return new Promise((ok, ng) => {
-    const p = spawn(cmd, args, { cwd: folder, env: process.env })
+    const [c, a, more] = fixSpawn(cmd, args)
+    const p = spawn(c, a, { cwd: folder, env: process.env, windowsHide: true, ...more })
     let err = ''
     p.stderr.on('data', (d) => (err += d))
     p.on('error', () => ng(new Error(`${cmd} が見つからないよ`)))

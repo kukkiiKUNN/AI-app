@@ -1,12 +1,13 @@
 {
   "name": "ai-team",
-  "version": "0.28.3-beta",
+  "version": "0.29.0-beta",
   "description": "いろんなAIに1画面からまとめて指示を出すMacアプリ",
   "main": "main.js",
   "scripts": {
     "start": "node node_modules/electron/install.js && electron .",
     "dist": "electron-builder --mac zip dmg --arm64 --publish never",
-    "make-app": "bash make-app.sh"
+    "make-app": "bash make-app.sh",
+    "dist-win": "electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "three": "^0.170.0"
@@ -28,6 +29,7 @@
       "document.js",
       "updater.js",
       "talk.js",
+      "platform.js",
       "approve-mcp.js",
       "icon.png",
       "CHANGELOG.md",
@@ -67,7 +69,26 @@
         }
       ]
     },
-    "asar": false
+    "asar": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AI Crew",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }
-

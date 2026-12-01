@@ -6,6 +6,7 @@ const path = require('path')
 const os = require('os')
 const fs = require('fs')
 const { randomUUID } = require('crypto')
+const { IS_WIN, fixSpawn, killTree } = require('./platform')
 
 let tools = null           // main.js からもらう { cmdFor, throughShell, settings, getWin }
 const going = new Map()    // チャットID → 動いている AI
@@ -77,8 +78,9 @@ function talk({ id, who, model, effort, history, text }) {
   const room = path.join(app.getPath('userData'), 'talk-room')
   fs.mkdirSync(room, { recursive: true })
 
-  const [cmd, args] = tools.throughShell(who, ...how)
-  const p = spawn(cmd, args, { cwd: room, env: process.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const [cmd0, args0] = tools.throughShell(who, ...how)
+  const [cmd, args, more] = fixSpawn(cmd0, args0)
+  const p = spawn(cmd, args, { cwd: room, env: process.env, detached: !IS_WIN, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], ...more })
   const job = { p, stopped: false }
   going.set(id, job)
 
@@ -159,8 +161,8 @@ function stop(id) {
   const job = going.get(id)
   if (!job) return
   job.stopped = true
-  try { process.kill(-job.p.pid, 'SIGTERM') } catch {}
-  setTimeout(() => { try { process.kill(-job.p.pid, 'SIGKILL') } catch {} }, 3000)
+  killTree(job.p)
+  setTimeout(() => killTree(job.p, true), 3000)
 }
 
 function setupTalk(given) {

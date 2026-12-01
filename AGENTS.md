@@ -26,6 +26,7 @@
 | `document.js` `app/doc-view.js` | 文章のプレビュー（A4の紙）と書き出し（Word＝textutil、PDF＝printToPDF、Google ドキュメント＝`gas/docs.gs`） |
 | `app/chat-view.js` | チャットの見た目（設定の viewMode が chat のとき。`body.chat-mode`） |
 | `app/talk.js` | ふつうのAIチャット（左メニューの「チャット」。プロジェクトとは別。会話は localStorage の ai-crew-talks） |
+| `platform.js` | Mac と Windows のちがい（コマンドの探し方・npm の .cmd の動かし方・まとめて止める・ターミナルを開く） |
 | `talk.js` | ふつうのAIチャットで AI を動かす（読むだけ・からっぽの talk-room フォルダで。返事は 'talk' で少しずつ送る） |
 | `license.js` | 製品コード（GAS に確認、実行の回数を数える、管理者のコード作り） |
 | `gas/license.gs` `gas/README.md` | 製品コードのサーバー（スプレッドシートの GAS）と作り方 |
@@ -66,6 +67,7 @@
 
 
 - **v0.25.0-beta から、アプリは本物の「AI Crew.app」**（electron-builder で作る。中身は app.asar に入っている）
+- Release には Mac 版（zip・dmg）と Windows 版（インストーラー .exe）を付ける（.github/workflows/release.yml。Windows は Mac が作った Release を待ってから付ける）。Mac でしか動かないもの（osascript・textutil・sips・シェルスクリプトなど）を足すときは、Windows ではどうするかも考える
 - アプリは GitHub の **Release** を見て、新しければ「アップデートあり」と表示する（updater.js）
   - ふつうは変わったファイルだけ入れかえる（アプリの中身は asar ではなくフォルダ。update.json のファイル一覧とくらべて、raw.githubusercontent.com のそのタグから取る。raw は圧縮して届くので、大きさではなくハッシュで確かめる）。Electron や dependencies が変わったときはアプリまるごと（zip）。アップデートのしくみを変えたら updater.js の UPDATE_FORMAT を上げる
   - Release は GitHub Actions（.github/workflows/release.yml）が、**main に push して package.json の version が新しいと自動で作る**（タグ・dmg・zip・update.json・app-package.json）

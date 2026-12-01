@@ -7,6 +7,7 @@ import { setView, chatRender, chatAdd, chatPeople } from './chat-view.js'
 import { initTalk, openTalk, closeTalk, talkOpen } from './talk.js'
 
 const $ = (id) => document.getElementById(id)
+const IS_WIN = /Windows/i.test(navigator.userAgent)
 const AGENTS = Object.keys(PEOPLE)   // 使えるAI全部（office.js の PEOPLE）
 const ROLE_KEYS = { build: 'buildAgent', review: 'reviewAgent', visual: 'visualAgent' }
 const ROLE_LABELS = { build: '実装', review: 'コードレビュー', visual: '画面チェック' }
@@ -132,7 +133,7 @@ function addProject(folder) {
       <div class="more-menu hidden" role="menu">
         <button role="menuitem" data-do="rename">名前を変更</button>
         <button role="menuitem" data-do="kind">種類を変更</button>
-        <button role="menuitem" data-do="finder">Finderで開く</button>
+        <button role="menuitem" data-do="finder">${IS_WIN ? "エクスプローラー" : "Finder"}で開く</button>
         <button role="menuitem" data-do="delete" class="more-danger">削除</button>
       </div>
     </div>
@@ -219,7 +220,7 @@ function applyKind(project, fade = false) {
   } else {
     office?.setKind(project.kind || 'dev', k.jobs)
   }
-  $('request').placeholder = `${k.ask}（⌘+Enterで送信）`
+  $('request').placeholder = `${k.ask}（${IS_WIN ? 'Ctrl' : '⌘'}+Enterで送信）`
   for (const li of document.querySelectorAll('#steps li')) if (k.steps[li.dataset.step]) li.textContent = k.steps[li.dataset.step]
   // 確認するページはコード開発だけ
   $('page').closest('label').classList.toggle('hidden', (project.kind || 'dev') !== 'dev')
@@ -687,7 +688,7 @@ $('page').oninput = (event) => {
 }
 $('agentRequest').oninput = (event) => { if (current) current.people[current.selected].draft = event.target.value }
 $('request').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && event.metaKey && !active) $('startBtn').click()
+  if (event.key === 'Enter' && (event.metaKey || (IS_WIN && event.ctrlKey)) && !active) $('startBtn').click()
 })
 
 // ===== アップデート =====

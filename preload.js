@@ -1,5 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+// Mac か Windows か（見た目を少し変える：Windows は左上の信号ボタンの場所がいらない）
+window.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('os-' + process.platform))
+
 const ask = (name) => (...args) => ipcRenderer.invoke(name, ...args)
 
 contextBridge.exposeInMainWorld('api', {

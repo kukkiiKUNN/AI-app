@@ -1,10 +1,12 @@
 // できたアプリに、画面が読みこむファイルが全部入っているか確かめる（GitHub Actions で使う）
 // 足りなければ失敗にして、こわれたアプリを Release に出さない
-// 使い方：node build/check-app.js "dist/mac-arm64/AI Crew.app"
+// 使い方：node build/check-app.js "dist/mac-arm64/AI Crew.app"（Windows は dist/win-unpacked）
 const fs = require('fs')
 const path = require('path')
 
-const root = path.resolve(process.argv[2], 'Contents', 'Resources', 'app')
+// Mac は「AI Crew.app/Contents/Resources/app」、Windows は「win-unpacked/resources/app」
+const given = path.resolve(process.argv[2])
+const root = fs.existsSync(path.join(given, 'Contents')) ? path.join(given, 'Contents', 'Resources', 'app') : path.join(given, 'resources', 'app')
 const html = fs.readFileSync(path.join(root, 'app', 'index.html'), 'utf8')
 const map = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]).imports
 

@@ -27,12 +27,24 @@
 
 ## 入れ方（アプリ版）
 
+Mac 版と Windows 版がある。どちらも [Releases](https://github.com/kukkiiKUNN/AI-app/releases) のいちばん新しいところに置いてあるよ。
+
+### Mac
+
 1. [Releases](https://github.com/kukkiiKUNN/AI-app/releases) から、いちばん新しい `AI-Crew-…-arm64.dmg` をダウンロード
 2. 開いて、AI Crew のアイコンを「Applications」にドラッグ
 3. アプリケーションフォルダから AI Crew を開く
    - 初めて開くとき「開発元を確認できません」と出たら：システム設定 → プライバシーとセキュリティ → いちばん下の「このまま開く」
    - それでも「壊れている」と出たら、ターミナルで `xattr -cr "/Applications/AI Crew.app"`
 4. 次からのアップデートは、アプリの中のバージョンのボタンからできる（ダウンロードし直さなくてOK）
+
+### Windows（ベータ）
+
+1. [Releases](https://github.com/kukkiiKUNN/AI-app/releases) から、いちばん新しい `AI-Crew-Setup-…-x64.exe` をダウンロード
+2. ダブルクリックするとインストールされて、デスクトップとスタートメニューに AI Crew ができる
+   - 「Windows によって PC が保護されました」と出たら：「詳細情報」→「実行」（署名がないので出る）
+3. 次からのアップデートは、Mac と同じくアプリの中からできる
+4. AI の CLI（Claude Code・Codex など）は Windows 版を入れておく。Claude Code は PowerShell で `irm https://claude.ai/install.ps1 | iex`
 
 前のフォルダ版（`npm start` や `npm run make-app` で作った入口のアプリ）を使っている人は、アプリのアップデートの画面に出る「アプリ版にする」を押すと引っ越せるよ。
 

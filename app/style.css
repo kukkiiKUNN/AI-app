@@ -1875,3 +1875,6 @@ body.talk-mode #verBtn { margin-left: auto; }
 .talk-menu button.with-icon[aria-checked="true"]::before { content: none; }
 .talk-menu button.with-icon[aria-checked="true"] { background: rgba(255, 255, 255, .08); }
 .talk-menu-head { font-weight: 600; line-height: 1.4; }
+
+/* Windows：左上の信号ボタン（Mac）の場所がいらない */
+html.os-win32 header { padding-left: 14px; }

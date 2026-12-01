@@ -79,6 +79,12 @@ const baseName = (file) => file.replace(/\.[^.\/]+$/, '')
 function toDocx(folder, kind) {
   const doc = readDoc(folder, kind)
   if (!doc.ok || !doc.text.trim()) return Promise.resolve({ ok: false, error: doc.error || 'まだ文章がないよ' })
+  // Windows には textutil がないので、Word で開ける .doc（中身は HTML）にする
+  if (process.platform === 'win32') {
+    const out = baseName(doc.file) + '.doc'
+    fs.writeFileSync(out, htmlOf(doc.text, path.basename(out)).replace('<head>', '<head><meta name="ProgId" content="Word.Document">'))
+    return Promise.resolve({ ok: true, file: out })
+  }
   const tmp = path.join(os.tmpdir(), `ai-crew-doc-${Date.now()}.html`)
   const out = baseName(doc.file) + '.docx'
   fs.writeFileSync(tmp, htmlOf(doc.text, path.basename(out)))

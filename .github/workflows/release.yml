@@ -1,4 +1,4 @@
-# ===== Mac 用のアプリ（AI Crew.app）を自動で作って Release に付ける =====
+# ===== Mac 用（AI Crew.app）と Windows 用（インストーラー .exe）を自動で作って Release に付ける =====
 # main に push して、package.json の version がまだ Release になっていなければ動く
 # （タグは Release を作るときに自動でできる。手で打たなくてOK）
 
@@ -76,3 +76,48 @@ jobs:
           # ファイル名の空白は - にする（GitHub が . に変えてしまうので）
           for f in dist/*.zip dist/*.dmg; do mv "$f" "$(echo "$f" | sed 's/AI Crew/AI-Crew/')"; done
           gh release upload "$TAG" dist/*.zip dist/*.dmg dist/update.json dist/app-package.json --clobber
+
+  # ===== Windows 用（Mac と同時に作る。Release は Mac のほうが作るので、できるまで待ってから付ける）=====
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: コードを取ってくる
+        uses: actions/checkout@v4
+
+      - name: このバージョンの Windows 版がもうあるか見る
+        id: check
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          if gh release view "$TAG" --json assets -q '.assets[].name' 2>/dev/null | grep -q '\.exe$'; then echo "skip=1" >> "$GITHUB_OUTPUT"; echo "$TAG の Windows 版はもうあるので作らない"; fi
+
+      - name: Node.js を準備
+        if: steps.check.outputs.skip != '1'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 必要なものをインストール
+        if: steps.check.outputs.skip != '1'
+        run: npm install --no-audit --no-fund
+
+      - name: アプリを作る
+        if: steps.check.outputs.skip != '1'
+        run: npm run dist-win
+
+      - name: 画面が読みこむファイルが全部アプリに入っているか確かめる
+        if: steps.check.outputs.skip != '1'
+        run: node build/check-app.js dist/win-unpacked
+
+      - name: Release ができるのを待って、インストーラーを付ける
+        if: steps.check.outputs.skip != '1'
+        run: |
+          for i in $(seq 1 120); do gh release view "$TAG" > /dev/null 2>&1 && break; echo "Release を待ってる…"; sleep 30; done
+          gh release view "$TAG" > /dev/null
+          for f in dist/*.exe; do mv "$f" "$(echo "$f" | sed 's/AI Crew/AI-Crew/')"; done
+          gh release upload "$TAG" dist/*.exe --clobber
