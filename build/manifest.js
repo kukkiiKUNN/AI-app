@@ -6,7 +6,7 @@ const path = require('path')
 const crypto = require('crypto')
 
 const [appPath, version] = process.argv.slice(2)
-const root = path.join(appPath, 'Contents', 'Resources', 'app')
+const root = path.resolve(appPath, 'Contents', 'Resources', 'app')   // require で読むので、ちゃんとした場所にする
 const pkg = require(path.join(root, 'package.json'))
 
 const files = {}
