@@ -23,6 +23,7 @@ module.exports = {
   buildAgent: 'claude',
   reviewAgent: 'codex',
   visualAgent: 'gemini',
+  viewMode: 'office',   // 画面の見た目：office（3Dオフィス）か chat（チャット）
   characterStyle: 'mini',
 
   // Claude Code

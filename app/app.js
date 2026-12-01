@@ -3,6 +3,7 @@ import { makeProjectProgress, renderProjectProgress } from './project-progress.j
 import { setSideMenu } from './side-menu.js'
 import { KINDS, kindOf } from './kinds.js'
 import { openDoc, closeDoc, docOpen, DOC_KINDS } from './doc-view.js'
+import { setView, chatRender, chatAdd, chatPeople } from './chat-view.js'
 
 const $ = (id) => document.getElementById(id)
 const AGENTS = Object.keys(PEOPLE)   // 使えるAI全部（office.js の PEOPLE）
@@ -297,6 +298,7 @@ function renderProjectTeam(project) {
 }
 
 function renderSummary(project) {
+  renderSideProjects()
   const { entry, completeButton } = project
   renderProjectProgress(entry, project, projectRoles(project), project === active)
   const work = entry.querySelector('.project-work')
@@ -317,6 +319,7 @@ function renderAppearance() {
 function openProject(project) {
   if (project !== current) closeDoc()
   current = project
+  chatRender(project)
   $('projectMenu').classList.add('hidden')
   $('projectView').classList.remove('hidden')
   $('projectMenuBtn').classList.remove('hidden')
@@ -485,6 +488,14 @@ function addMsg(project, who, kind, text) {
   messages.push(message)
   if (messages.length > 250) messages.shift()
   if (project === current) appendMsg(who, message)
+  // チャットの見た目用に、みんなの発言を時間の順にためておく
+  project.chat ||= []
+  const last = project.chat.at(-1)
+  if (kind === 'round' && last?.kind === 'round' && last.text === text) return   // 「修正 1回目」はみんなの分で1つだけ
+  const line = { who, kind, text, time: Date.now() }
+  project.chat.push(line)
+  if (project.chat.length > 600) project.chat.shift()
+  if (project === current) chatAdd(project, line)
 }
 
 function renderStep(project) {
@@ -500,7 +511,12 @@ function renderStep(project) {
 
 function renderButtons() {
   const busy = Boolean(active)
-  $('startBtn').disabled = busy
+  // 実行ボタンは、このプロジェクトが動いているあいだは「停止」になる
+  const running = Boolean(current && active === current)
+  $('startBtn').textContent = running ? (current.step === 'stopping' ? '止めてる…' : '停止') : '実行'
+  $('startBtn').classList.toggle('stop', running)
+  renderSendTo()
+  $('startBtn').disabled = busy && !running || (running && current.step === 'stopping')
   $('agentSend').disabled = busy
   $('stopBtn').disabled = !current || active !== current || current.step === 'stopping'
   const tip = busy && active !== current ? active.name + 'が作業中だよ' : ''
@@ -575,14 +591,14 @@ window.api.onMessage(({ who, type, data }) => {
     const kind = type === 'text' && who === 'gemini' ? 'log' : type
     addMsg(project, who, kind, data.trim())
   }
-  if (type === 'state' || type === 'doing') renderSummary(project)
+  if (type === 'state' || type === 'doing') { renderSummary(project); if (project === current) chatPeople(project) }
   if (project === current && ['state', 'doing', 'verdict', 'fail', 'eta'].includes(type)) renderAgent(who)
 })
 
 async function start(agent = null, asDev = false) {
   const project = current
   if (!project || active) return
-  const input = $(agent ? 'agentRequest' : 'request')
+  const input = $('request')   // 入力の箱は1つ（宛先で、チーム全員か1人かを選ぶ）
   const request = input.value.trim()
   if (!request) {
     $('status').textContent = '依頼を入力してね'
@@ -636,7 +652,26 @@ async function start(agent = null, asDev = false) {
   }
 }
 
-$('startBtn').onclick = () => start()
+$('startBtn').onclick = () => {
+  if (current && active === current) return window.api.stop()
+  const to = $('sendTo').value
+  start(to === 'team' ? null : to)
+}
+
+// 宛先：チーム全員か、チームの中の1人
+function renderSendTo() {
+  const select = $('sendTo')
+  if (!current) return
+  const was = select.value
+  const people = AGENTS.filter((who) => inTeam(current, who))
+  const html = '<option value="team">チーム全員</option>' + people.map((who) => `<option value="${who}">${PEOPLE[who].name}だけ</option>`).join('')
+  if (select.dataset.html !== html) {
+    select.innerHTML = html
+    select.dataset.html = html
+    select.value = people.includes(was) ? was : 'team'
+  }
+  select.disabled = Boolean(active)
+}
 $('stopBtn').onclick = () => window.api.stop()
 $('agentForm').onsubmit = (event) => {
   event.preventDefault()
@@ -984,9 +1019,22 @@ function showLevelHints() {
   }
 }
 
+// 画面の見た目（3Dオフィス／チャット）
+const ROLE_LABELS_CHAT = (project, who) => {
+  const jobs = kindOf(project).jobs
+  const mine = jobsOf(project, who)
+  return mine.length ? mine.map((role) => jobs[role] || ROLE_LABELS[role]).join('・') + ' 担当' : ''
+}
+function applyView(mode) {
+  setView(mode, { roleOf: ROLE_LABELS_CHAT, team: (p) => AGENTS.filter((who) => inTeam(p, who)), stateText: STATE_TEXT })
+  if (current) chatRender(current)
+}
+document.addEventListener('change', (e) => { if (e.target.matches?.('[data-key="viewMode"]')) applyView(e.target.value) })
+
 function applySettings(s) {
   roles = readRoles(s)
   characterStyle = s.characterStyle || 'mini'
+  applyView(s.viewMode)
   renderAppearance()
   renderButtons()
 }
@@ -1041,12 +1089,43 @@ $('sideProjects').onclick = () => {
   closeSettings()
   if (current) $('projectMenuBtn').click()
 }
+$('sideNew').onclick = () => {
+  setSideMenu(false)
+  closeSettings()
+  if (current) $('projectMenuBtn').click()
+  $('folderBtn').click()
+}
+
+// 左メニューのプロジェクト一覧（押すとすぐ切りかわる）
+function renderSideProjects() {
+  const list = $('sideProjectList')
+  if (!list) return
+  list.replaceChildren(...[...projects.values()].map((p) => {
+    const b = document.createElement('button')
+    b.className = 'side-proj'
+    if (p === current) b.setAttribute('aria-current', 'page')
+    const dot = p === active ? 'run' : p.step === 'error' ? 'bad' : p.complete ? 'done' : ''
+    b.innerHTML = '<i class="side-kind"></i><span></span><b class="side-dot"></b>'
+    b.querySelector('.side-kind').textContent = kindOf(p).icon
+    b.querySelector('span').textContent = p.name
+    b.querySelector('.side-dot').dataset.dot = dot
+    b.title = p.folder
+    b.onclick = () => {
+      setSideMenu(false)
+      closeSettings()
+      openProject(p)
+    }
+    return b
+  }))
+}
+
 $('sideSettings').onclick = () => {
   setSideMenu(false)
   openSettings()
 }
 // 今どの画面か（プロジェクト一覧のときは、そこに印）
 function markSide() {
+  renderSideProjects()
   const setting = !$('setBox').classList.contains('hidden')
   $('sideProjects').toggleAttribute('aria-current', !setting && !current)
   $('sideSettings').toggleAttribute('aria-current', setting)
@@ -1777,6 +1856,7 @@ $('delGo').onclick = async () => {
     if (!r.ok) throw new Error(r.error)
     project.entry.remove()
     projects.delete(project.folder)
+    renderSideProjects()
     try { localStorage.removeItem('ai-team-project:' + project.folder) } catch {}
     $('delBox').classList.add('hidden')
     $('menuMessage').textContent = r.trashed ? `「${project.name}」をゴミ箱に入れたよ。` : `「${project.name}」を一覧から外したよ（ファイルは残ってるよ）。`

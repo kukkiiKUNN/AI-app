@@ -69,7 +69,7 @@ const EDIT_KEYS = ['claudeMode', 'claudeModel', 'claudeEffort', 'codexSandbox', 
   'geminiMode', 'geminiModel', 'timeLimit', 'maxFix', 'github', 'fixMode', 'fixMailFrom', 'fixMailTo',
   'claudePath', 'codexPath', 'agyPath', 'claudeLevel', 'codexLevel', 'geminiLevel', ...Object.keys(defaultRoles), 'characterStyle',
   'copilotModel', 'cursorModel', 'qwenModel', 'kimiModel', 'copilotPath', 'cursorPath', 'qwenPath', 'kimiPath',
-  'copilotLevel', 'cursorLevel', 'qwenLevel', 'kimiLevel', 'docsUrl', 'docsKey']
+  'copilotLevel', 'cursorLevel', 'qwenLevel', 'kimiLevel', 'docsUrl', 'docsKey', 'viewMode']
 
 // ===== PATH =====
 // アイコンから起動すると PATH が少ないので、CLIや node がありそうな場所を足す
@@ -1682,6 +1682,7 @@ ipcMain.handle('save-settings', (e, values) => {
   }
   if (!validRoles(teamRoles(next))) throw new Error('3つの担当にそれぞれ別のAIを選んでね')
   if (!styles.includes(next.characterStyle)) throw new Error('キャラクターの見た目を選び直してね')
+  if (!['office', 'chat'].includes(next.viewMode)) throw new Error('画面の見た目を選び直してね')
   next.docsUrl = String(next.docsUrl || '').trim()
   if (next.docsUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(next.docsUrl)) {
     throw new Error('Google ドキュメントの URL は https://script.google.com/macros/s/…/exec の形で入れてね')
