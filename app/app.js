@@ -111,6 +111,32 @@ function saveProjectStatus(project) {
   }
 }
 
+// ===== 前回のログを残す（アプリを開き直しても見られる。次に動かしたら新しいログに入れかえ） =====
+const logTimers = new Map()
+function saveLog(project, now = false) {
+  clearTimeout(logTimers.get(project))
+  const write = () => {
+    logTimers.delete(project)
+    const people = Object.fromEntries(AGENTS.map((who) => [who, { messages: project.people[who].messages, verdict: project.people[who].verdict }]))
+    window.api.saveLog?.(project.folder, { people, chat: project.chat || [], time: Date.now() })
+  }
+  if (now) write()
+  else logTimers.set(project, setTimeout(write, 800))   // まとめて保存（1行ごとに書かない）
+}
+
+async function loadLog(project) {
+  const saved = await window.api.loadLog?.(project.folder).catch(() => null)
+  if (!saved || active === project) return
+  for (const who of AGENTS) {
+    const old = saved.people?.[who]
+    if (!old || project.people[who].messages.length) continue
+    project.people[who].messages = old.messages || []
+    project.people[who].verdict ||= old.verdict || ''
+  }
+  if (!project.chat?.length) project.chat = saved.chat || []
+  if (project === current) openProject(project)
+}
+
 function addProject(folder) {
   const entry = document.createElement('article')
   entry.className = 'project-card'
@@ -120,6 +146,7 @@ function addProject(folder) {
     ...readProjectStatus(folder),
     people: Object.fromEntries(AGENTS.map((who) => [who, { state: 'idle', doing: '', verdict: '', draft: '', messages: [] }])),
   }
+  loadLog(project)
 
   entry.innerHTML = `
     <div class="project-icon" aria-hidden="true"></div>
@@ -499,6 +526,7 @@ function addMsg(project, who, kind, text) {
   project.chat.push(line)
   if (project.chat.length > 600) project.chat.shift()
   if (project === current) chatAdd(project, line)
+  saveLog(project)
 }
 
 function renderStep(project) {
@@ -618,11 +646,14 @@ async function start(agent = null, asDev = false) {
   project.phase = 'ask'
   project.round = 0
   saveProjectStatus(project)
-  for (const who of agent ? [agent] : AGENTS) {
+  // 前回のログは消して、新しいログにする
+  for (const who of AGENTS) {
     Object.assign(project.people[who], { state: 'idle', doing: '', verdict: '', messages: [] })
     cards[who].feed.replaceChildren()
     renderAgent(who)
   }
+  project.chat = []
+  chatRender(project)
   addMsg(project, agent || projectRoles(project).build, 'answer', '依頼: ' + request)
   renderSummary(project)
   renderStep(project)
@@ -642,6 +673,7 @@ async function start(agent = null, asDev = false) {
     endRun = null
     active = null
     saveProjectStatus(project)
+    saveLog(project, true)
     for (const who of AGENTS) {
       const person = project.people[who]
       if (person.state === 'work' || person.state === 'wait') {

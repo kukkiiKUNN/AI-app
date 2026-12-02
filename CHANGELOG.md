@@ -2,6 +2,11 @@
 
 新しいものが上。担当は Claude / GPT のどちらかを書く。
 
+## 2026-12-02 v0.29.1-beta（Claude）
+- プロジェクトのログを残すようにした。アプリを開き直しても、前回動かしたときの各AIのログとチャットが見られる
+  - 次にもう一回動かすと、前のログは消えて新しいログに入れかわる
+  - 保存場所はアプリのデータフォルダの logs（プロジェクトのフォルダには何も足さない）
+
 ## 2026-12-02 v0.29.0-beta（Claude）
 - Windows 版を作るようにした（ベータ）。Release に Mac 版（dmg・zip）と Windows 版（AI-Crew-Setup-…-x64.exe）の両方を置く
   - GitHub Actions で Mac と Windows を同時に作る（Windows は Mac が作った Release に、インストーラーを付ける）

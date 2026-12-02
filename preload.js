@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('api', {
 
   // 文章のプレビューと書き出し
   readDoc: ask('doc-read'),
+  loadLog: ask('log-load'),
+  saveLog: ask('log-save'),
   exportDoc: ask('doc-export'),
 
   // 製品コード

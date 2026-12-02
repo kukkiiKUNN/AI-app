@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, powerSaveBlocker, safeStorage } = require('electron')
 const { spawn, execSync, execFile } = require('child_process')
-const { randomUUID } = require('crypto')
+const crypto = require('crypto')
+const { randomUUID } = crypto
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
@@ -1135,6 +1136,19 @@ ipcMain.handle('find-site', (e, folder, page = '') => siteOf(folder, page))
 
 // ===== 文章のプレビューと書き出し =====
 ipcMain.handle('doc-read', (e, folder, kind) => documents.readDoc(folder, kind))
+
+// ===== 前回動かしたときのログ（アプリを開き直しても残す。プロジェクトごとに1つのファイル） =====
+const logFile = (folder) => path.join(app.getPath('userData'), 'logs', crypto.createHash('sha1').update(String(folder)).digest('hex').slice(0, 16) + '.json')
+ipcMain.handle('log-load', (e, folder) => {
+  try { return JSON.parse(fs.readFileSync(logFile(folder), 'utf8')) } catch { return null }
+})
+ipcMain.handle('log-save', (e, folder, data) => {
+  try {
+    fs.mkdirSync(path.dirname(logFile(folder)), { recursive: true })
+    fs.writeFileSync(logFile(folder), JSON.stringify(data))
+    return true
+  } catch { return false }
+})
 ipcMain.handle('doc-export', async (e, folder, kind, type) => {
   const r = type === 'docx' ? await documents.toDocx(folder, kind)
     : type === 'pdf' ? await documents.toPdf(folder, kind)
